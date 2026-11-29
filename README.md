@@ -1,10 +1,20 @@
-# Empire Code — current release: PRIVATE-PILOT-8
+# Empire Code — current release: PRIVATE-PILOT-9
 
 - Open the current app: <https://empirecode.app/current/>
 - Old phone bookmark, now also opens the current app: <https://empirecode.app/mobile.html>
 - Direct app address: <https://empire-code-private-pilot.szczepan-msg.workers.dev/>
-- Source (tag `private-pilot-8`): [`empire-code/`](https://github.com/apphub-us/apps/tree/private-pilot-8/empire-code)
+- Source (tag `private-pilot-9`): [`empire-code/`](https://github.com/apphub-us/apps/tree/private-pilot-9/empire-code)
 - Previous app, same file at a new address: <https://empirecode.app/mobile-previous.html>
+
+Changed in PRIVATE-PILOT-9: jobs, chat and tools work together. A calculator
+result from Chat or Tools can be saved to an existing job with a Save button;
+the saved result stays unchanged, can be reopened with its exact inputs, and a
+changed calculation is saved as a new linked version. A chat with a selected
+job sends a limited job context (newest notes, materials, measurements and
+saved calculations) that is previewed first and names what it leaves out;
+photos are never sent, and a chat without a job sends no job data. The Jobs
+screen starts with current work and a Continue job action that reopens the
+job's chat with its unsent text. Calculators and their rules are unchanged.
 
 Changed in PRIVATE-PILOT-8: the app's interface is in English (Chat, Jobs,
 Tools, Code), whatever the browser language; typed and spoken Polish, English
