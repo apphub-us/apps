@@ -1,6 +1,6 @@
 {
   "algorithm": "sha256",
-  "contentPin": "166d71535e8ca8923e9907009d0a0f1754bc34a6d96b35c8075f9181a0fc24d3",
+  "contentPin": "6dbed73b164227ee8d00d59c66741ec57dccf6f81e85109fc1ff8b5a4dac888e",
   "excludes": [
     "RELEASE.json",
     "SOURCE-MANIFEST.json"
@@ -12,11 +12,11 @@
     ],
     [
       "README.md",
-      "f33b4149f4bb29631d0472ca42514919a20d0a31f9a043f44fbaedc550a62ce7"
+      "761de98688e226e9bbdd968913c6c1ffea4030f75dc0c622ce89c214eca979e9"
     ],
     [
       "candidate/browser/assistant-session.js",
-      "11754a7ea6e8c8507c32e78bd41250b7c2f93e6803f5eb94bf0358e0f55c51c9"
+      "3d2c89a187905509b0796b3b5a3b7d024292453cb98e36cf93bc42e135d8f94a"
     ],
     [
       "candidate/browser/conversation-bank.js",
@@ -32,15 +32,15 @@
     ],
     [
       "candidate/browser/index.html",
-      "46c6f0601f69890c89a3311322318183488f3e02cc533480a0f5c5f4fc004e31"
+      "09a761c52d0e6e612e981bb06353d4c5096b4670a05058f69f223c1e940829bf"
     ],
     [
       "candidate/browser/material-edit-host.js",
-      "d220429567ab7d8312040f2475a35f4b0fa3efe8b61effd669abdfccdc2c85b5"
+      "a3ea6b458d050ca80a2ba9eb74d98ce5f8830d84389843857b7008e11e3eff80"
     ],
     [
       "candidate/browser/style.css",
-      "bb18eba7eba06af0d418cde8bf9a49d07accf771c6bfe53d6cc93c46749baf15"
+      "d6cc7ddf8e2bfa8c274330e82800f50915ae73e0987f32059439700dd2472673"
     ],
     [
       "candidate/browser/sw.js",
@@ -48,11 +48,11 @@
     ],
     [
       "candidate/browser/ui.js",
-      "d6fd96e7640e4c2d20f95897a1f97ac48cb84b66d6be942e77f0cccc2e12335d"
+      "0f7d92934df672b1b91bf474413488e6bdbd2c6ad35c3c9ee37ef332d35b952c"
     ],
     [
       "candidate/browser/workspace-host.js",
-      "c9df4f2a0d532c2e5d1c453c9085543e2f618479f6b2496dae4ed7b5433efe1a"
+      "94f864e49351bbaee13ed37a1ecc76b516954c05a810e6a10bc194f44d00b5bf"
     ],
     [
       "candidate/browser/workspace/assistant-bridge.js",
@@ -64,11 +64,11 @@
     ],
     [
       "candidate/browser/workspace/host-core.css",
-      "04fd91dcb47ee911ae8647509a079e78ce7d6ff2885b056ce921719a262d1b2c"
+      "d14183cd3439185ed743a4b8e5eea81c32519d918f72d5daddc4a1cace64cf5e"
     ],
     [
       "candidate/browser/workspace/host-core.js",
-      "37b2fc7710bcd066bc6f235d6d2482498107cb3c9e06e5d4749a0b53ec613c2d"
+      "802a6aeac9ac3b2e882e2570e8b056ca57e658cb541432cb6a9064fd40ccd7b3"
     ],
     [
       "candidate/browser/workspace/icon-192.png",
@@ -92,31 +92,31 @@
     ],
     [
       "candidate/browser/workspace/mobile.html",
-      "2bf33e9dd46cba87954563842e0696209fa92d1c464de0bfc046d08e461edcd8"
+      "3c3a3bdbe87a80f29b597a575f1ad8fde7bddb5abcade657444a0d40e6493585"
     ],
     [
       "candidate/build-manifest.generated.json",
-      "bcf0f13ccb6f4b3431f604bf37523d5529afdde6130b1bbcf97f44390c6c967c"
+      "63d0509b107c39260f1740c1407e81e1539cc2828e2351d1b405df0d4a100625"
     ],
     [
       "candidate/build.cjs",
-      "88fa6271580e6da0332b5db860660b61e94180bfbc2f3a19d9f708e07155b075"
+      "edb3504c59aba7fc748869293e113759f8186cb9e2e2a4f5cd1e7cfec20dbb7e"
     ],
     [
       "candidate/server/assets.generated.mjs",
-      "12c8d227b2e86582b025f8292f3170f7a66c5c7244c64edcd13743d20789eef4"
+      "6988214d992abad503a7b9f3a9e683039b77d6a54969d12d8f0f125379963540"
     ],
     [
       "candidate/server/assistant-contract.cjs",
-      "5b2f12d0e382b975807aa2d320115a63f8bf3e571af5880f33a333b08056e74c"
+      "6456b2a78fa94fc0253782d059619a6f012eb7869c0c4f5b58811e16b20de48d"
     ],
     [
       "candidate/server/assistant-prompt.mjs",
-      "9c72c3f876084c935a3d3491ed7e7b668a4ec3e6fa2b2aa304a56a1a2c7ee2e8"
+      "8d950ed00049958567e4a1aea0091bc5df2127c23e1154955dfecb96c17c8195"
     ],
     [
       "candidate/server/assistant-provider.mjs",
-      "bbb276de0134f780e9d6a5bd0d4edbb4d7a1927a99dd263afb9876d127516ebd"
+      "4a8688b9673709c8b578bd588db1fc0672e3b86c46884723a9249d5b459626c3"
     ],
     [
       "candidate/server/budget.mjs",
@@ -132,7 +132,7 @@
     ],
     [
       "candidate/server/prompt.generated.mjs",
-      "fce1c56f84ae30191c6d5dec667dfc618004ddd3c6156b398a5adbb519a0204e"
+      "8074bc6faffde1c2b67b829ba1ae95abf9f62d8220cc089bd4d39e089d89e4d2"
     ],
     [
       "candidate/server/worker.mjs",
@@ -288,7 +288,7 @@
     ],
     [
       "core/mobile.html",
-      "abf690bd831492c8d1173d6f565aa102dc7c5124ff06fc43f8431ab04d54a487"
+      "07be87a42a53e4c357b83d9cc17882c2f6bbe1d798a779f5114b91424338a227"
     ],
     [
       "core/nema-wiki-test.html",
@@ -420,7 +420,7 @@
     ],
     [
       "core/src/jobs/jobArchive.js",
-      "cdd5063d5e1f2198f19e98f35d80d026451846661ff443cce27d08f6f6d45240"
+      "355b1a19dcca303737f9fba70ed7b00f1284718defe9ff126b62f9999cab3712"
     ],
     [
       "core/src/jobs/jobArchiveFile.js",
@@ -428,7 +428,15 @@
     ],
     [
       "core/src/jobs/jobArchiveSource.js",
-      "59bfc142af4f228f3f38d7e2a895f3947fb90e6053fdb44bae7695de864fb8a6"
+      "d9ade70fae37b62fd33f5954a531a9875aaa5afb2d05f8b4303d12a5328a85bd"
+    ],
+    [
+      "core/src/jobs/jobCalculation.js",
+      "caea05b93bc717d625cd72dca5a21d421c2c85aa0a7cde4deec2e26933735bd2"
+    ],
+    [
+      "core/src/jobs/jobCalculationStore.js",
+      "4d004c44eb19fc5d81d957f489d70e666f544a6f4bb5e349e4e89a66e4f16f1c"
     ],
     [
       "core/src/jobs/jobCard.js",
@@ -437,6 +445,10 @@
     [
       "core/src/jobs/jobCardStore.js",
       "34751e3c3549eda47707a3aa06cd8d697955894a3e72b948ca5695f1587f5e36"
+    ],
+    [
+      "core/src/jobs/jobChatContext.js",
+      "c8e9635a4cdb844b6aaf598ae27ce079c1c40a2e3fda2f38467d9ea093970537"
     ],
     [
       "core/src/jobs/jobConversationActions.js",
@@ -476,11 +488,11 @@
     ],
     [
       "core/src/jobs/jobRestore.js",
-      "8b445a36c1948413c4aaf5f711054df9f69618ef58a88c10545e4c1245cf308e"
+      "881ee857f49847dc7fabb86d9ad6ab62f0b8c13f6bd34836f24b4e9cf8167339"
     ],
     [
       "core/src/jobs/jobRestoreStore.js",
-      "50564614f920eaecd4168b4fc1ebfb45a2e7a804ac4a23f2f2b20b47c36e5e66"
+      "1a208749b81cb81cec9599d469d32062d1d6d83abd0d3d934e57b2637f469eb5"
     ],
     [
       "core/src/jobs/jobVoiceBatch.js",
@@ -632,7 +644,7 @@
     ],
     [
       "core/test/helpers/archiveFixtures.js",
-      "a7a0601bb2adc8e50b734fa4d4fb5d82525fd08f502c260dbe127b5c4dcdd73d"
+      "e3971314ad20d135f4d49a15258d31145968c6970b9c73102ff6e93bb88a9599"
     ],
     [
       "core/test/helpers/batteryRuntimeDom.js",
@@ -683,6 +695,14 @@
       "a8df1b01b92257e9505eecebf353e30c863d9b22a8df09c23567ebdca3a31576"
     ],
     [
+      "core/test/jobCalculation.test.js",
+      "f57ee618d048246174f546a7d3868a1bbb800f62dc00efa0a8f266ad8f540e91"
+    ],
+    [
+      "core/test/jobCalculationStoreErrors.test.js",
+      "d2de405f560ccf48cf3d358e59ebaebdc07e8477c8d49e126b5d72f43fa7f938"
+    ],
+    [
       "core/test/jobCard.test.js",
       "af5c20ca6e2a5b2335f1c786af1b15ae9061052599125d6562fd636c9a66f392"
     ],
@@ -693,6 +713,10 @@
     [
       "core/test/jobCardStore.test.js",
       "f6477f07c209f228c0f87f22dc970ea7eb70747d9789b46df7672ac7c582b80b"
+    ],
+    [
+      "core/test/jobChatContext.test.js",
+      "f6caa5bbe61846828017f171f9b57d5f3ab1fef36637596a0e2bfc96c9db6f26"
     ],
     [
       "core/test/jobConversationHandoff.test.js",
@@ -729,6 +753,10 @@
     [
       "core/test/jobRestore.test.js",
       "da2c481311dcc60b25b3159585cd4e3e7858953f52397a68131f295869bca253"
+    ],
+    [
+      "core/test/jobRestoreCalculations.test.js",
+      "224e5f47be4410fd4747560ad6d297977cb0cb11278ad75a12d0afb5f7d2a810"
     ],
     [
       "core/test/jobRestoreCapacity.test.js",
@@ -820,11 +848,11 @@
     ],
     [
       "core/test/loadCalcOracles.test.js",
-      "3ccc782e88e0dd64543ee28acbdbe739777497be6a1bff48680ed08b3ab4a0c5"
+      "37a101da5768caaa5a3764f314688e0f1bce7d8a5003d248516d0ee3c17788a9"
     ],
     [
       "core/test/loadCalcParity.test.js",
-      "fca1a5e8098dbba583fb73ac178625cbf0c04d7a0bcabc87845c0777bfdae9f7"
+      "f6c9b140b404f9f7421541a5c96469b0f56d749d4d55a87f5708800434e4e7df"
     ],
     [
       "core/test/loadCalcPersistence.test.js",
@@ -872,7 +900,7 @@
     ],
     [
       "core/test/loadCalcServiceUi.test.js",
-      "15fbdfad321e5e1cf8cbb777686af688fee0953991150c1b2e706254fa71c0e6"
+      "24ab06351d18f943f264b030892daca45bac84dcc92e3a3f978999d152332a38"
     ],
     [
       "core/test/loadCalcServiceUiCleanup.test.js",
@@ -1056,7 +1084,7 @@
     ],
     [
       "core/tools/build-calc.js",
-      "f4a7f911a5fbe3e02ae917921f4af2344f688fb3d14b2c667fae54abc328d9de"
+      "79a4232534d1a6f9254d46e4bbcec957a76b0a3d05695031d74ffd0db1aa9816"
     ],
     [
       "core/tools/check-job-card-browser.js",
@@ -1163,6 +1191,10 @@
       "cf6b9e9391513dc21e23ee1e525089f9a44816c8a9082e3048bb62f3a5d7ca83"
     ],
     [
+      "docs/jobs-workflow-1.md",
+      "08bc2a669486f5fec7fcd81cbd9170418a49e17dac61cb353520f394fe62e50a"
+    ],
+    [
       "docs/local-development.md",
       "206cc7018766091d9fdc52146f214095402f87ce0830f801e02e564abfb6657a"
     ],
@@ -1208,15 +1240,15 @@
     ],
     [
       "local/run.mjs",
-      "ac1339c88e6c49cad3dea453fa14326fcd595130eb4cb5c7daee57d5560dd0bd"
+      "85faab4278da308ba17e37b80b064cd61ce989c4c1e0a6e7befc4f90aed6cf80"
     ],
     [
       "local/server.mjs",
-      "e4874f0232530f15abcb3ee4896d49af0e79be5f130087a876c3a097900e2eeb"
+      "6638fc8ef3162c7c15a19e3c9259176318c8755e022143aceacd3d7ea98982b6"
     ],
     [
       "package.json",
-      "7dcfd79093c044ac66c99c230ea14962c6634c919ec7dffda9a33f1e11469318"
+      "087a9acb63b76e1864d32afa98a491ea3e2c3c4eb4545e479406b86599f9c629"
     ],
     [
       "tests/backend-budget.test.mjs",
@@ -1232,7 +1264,7 @@
     ],
     [
       "tests/browser-build.test.cjs",
-      "809eceffe23411afa0cb1fbd19c41763043dbc7395271dd61cbf73626b05e16c"
+      "89215192450c1443dcd96fa1ca9f53e3a4400a32003e860bea0e7f28d91bab51"
     ],
     [
       "tests/browser-sw.test.cjs",
@@ -1240,7 +1272,7 @@
     ],
     [
       "tests/browser-ui.test.cjs",
-      "f08e28a338aa46433d947d0a74bcb35fc99ba5b4e1ef63756a7f4eb469f229d4"
+      "20b18b55746116f2495e9979a6a189ed058a8b26c9186789608e0b1c758af8f2"
     ],
     [
       "tests/converter-runtime-browser.cjs",
@@ -1248,7 +1280,7 @@
     ],
     [
       "tests/converter-wh-runtime.test.cjs",
-      "f578e55fc90bc5c7e7b12fa955a5223cafd977a88c3c2651f3d304ce2288a47d"
+      "d815c4244c0cec4090f7c132a3ad6a82bf57f37627749ff30de37f1572567bb7"
     ],
     [
       "tests/independent-audio-errors.test.cjs",
@@ -1283,8 +1315,28 @@
       "ada76256d09eac6341e8c85ec119af48eb6ec8cb46a51450a25c75e939fa42fc"
     ],
     [
+      "tests/jobs-press-race.test.cjs",
+      "e1847784354a503c19c4629a1bccad906582821a31f58335318aeb47aef1dd9d"
+    ],
+    [
+      "tests/jobs-review-fix-chat.test.cjs",
+      "81151e6040784cb4340b430eda11682638b4e4e1c628142c8d1b3d346eb582de"
+    ],
+    [
+      "tests/jobs-review-fix-host.test.cjs",
+      "b4569cd9efae0df0625bcf83eefa6db2ac25afff46b7396d865ca08959132534"
+    ],
+    [
+      "tests/jobs-review-fix-worker.test.mjs",
+      "838a71a90ac523a544755f48a3c896f4ca2eb04600fb9091f1f0f92bec38595a"
+    ],
+    [
+      "tests/jobs-workflow-assist.test.mjs",
+      "2883c9c4f37345a19f5b9bf49a0352910c8a6967a2a1518bffef82ea9bcc74f9"
+    ],
+    [
       "tests/local-credential.test.mjs",
-      "7bc981a566a6affd68215594f0c3f1e06bfc1ad5ddab07ca05ceb875136bca8c"
+      "5a91d6b8f53485bc28e5058718e82bd9aece605e704f191d7783280546348da2"
     ],
     [
       "tests/local-fixtures.mjs",
@@ -1296,11 +1348,11 @@
     ],
     [
       "tests/local-runtime.test.mjs",
-      "2723a7b0593808e35aa47fcb281f0a65cc26be7201ec14dedc62d37e436b40fb"
+      "486853906618f7aea1bb3b9f2fcd72bb9d34a54e018173c383ff4be675859287"
     ],
     [
       "tests/session-errors.test.cjs",
-      "9dcff7e149b158ace7e450e34edb78b3da42652d2e3634b7df797edbfc19bb8a"
+      "bfdcc579cc60ff9b048dab7b03d34d066b79235dc01692bf5618f976cbb0f3c1"
     ],
     [
       "tests/stage2-conversation-bank.test.cjs",
@@ -1332,7 +1384,7 @@
     ],
     [
       "tests/stage2-update-notice.test.cjs",
-      "402d7beb5dde04091797659ec3e4b2aecb38576f69e87dfcbb16d3bdea5c14a6"
+      "f19ee1daf575e9e6c0a2d1781ac632ff58e44429f4d085013c2f349a201374f6"
     ],
     [
       "tests/stage3-material-contract.test.cjs",
@@ -1344,7 +1396,7 @@
     ],
     [
       "tests/stage5-assistant-contract.test.mjs",
-      "1fbf0c69a91a5fbf04520ccd7de7ab47354d4452ade68848a35a20ab342d45a2"
+      "d1b651256211d9a1ee5e235522c70663c42a51cdfb7b85732bc315b7c8404956"
     ],
     [
       "tests/stage5-assistant-evidence.test.mjs",
@@ -1356,7 +1408,7 @@
     ],
     [
       "tests/stage5-build-integration.test.cjs",
-      "f7382c4f6f4224383b78cb4d2e00f3986f4ebeaea20b27100f86990c1df3dcb3"
+      "e6e0b5ac30bc3df68833a44215e1eec2bc3dbab2df5e53e8db6626d0882846b0"
     ],
     [
       "tests/stage5-client-assistant.test.cjs",
@@ -1384,7 +1436,7 @@
     ],
     [
       "tests/stage5-frame-ready.test.cjs",
-      "ae2731665e04c1e6aa7a96547ea6edebd63924236ea3abb00ab2f370eb9eb9b5"
+      "f57ec03135e70c4ed4ae94509f2107e3367d6f500b65261bfa419d8b215ead56"
     ],
     [
       "tests/voice-harness-base.txt",

@@ -30,6 +30,9 @@ function plan(decoded) {
     empire_code_materials: { revisions: frozenClone(m.materials) },
     empire_code_photos: { assets: photoAssets, revisions: frozenClone(m.photoRevisions) }
   };
+  // EC-JOBS-WORKFLOW-1: an archive of version 2 carries the job's saved calculations; the rows are restored exactly.
+  // A version-1 archive has no such member and its plan is unchanged.
+  if (Array.isArray(m.calculations)) records.empire_code_calculations = { revisions: frozenClone(m.calculations) };
   const results = m.results.filter(x => x.raw !== null).map(x => ({ key: 'empire_code_service_result_v1:' + x.serviceResultId, raw: x.raw }));
   const ids = records.empire_code_jobs.jobs.map(x => x.jobId);
   if (ids.length !== 1 || ids[0] !== checked.job.head.jobId) return fail('CORRUPT', 'Restore job identity mismatch.');

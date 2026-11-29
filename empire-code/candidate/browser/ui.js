@@ -641,6 +641,7 @@ function assistRender(){
   for(const k of Object.keys(draft.input)){const f=fields[k]||{};list.append(node('li',(pl(f.label)||k)+': '+assistValue(draft.input[k],f.unit)+(draft.origins[k]==='current_form'?' · from the form':'')+(assistChanged.includes(k)?' · changed now':'')));}
   if(Object.keys(draft.input).length)body.append(list);
   body.append(node('p','A calculation result from the app engine. It is not an inspection, an installation approval or a confirmation of code compliance.','handoff-help'));
+  assistSaveRender(body,view,locked);
  }
  // A form that serves several analyses: a labelled choice with the registry's own titles (never an identifier in the text).
  // It only selects what „Użyj otwartego kalkulatora” will read; nothing is captured, calculated or adopted by choosing.
@@ -665,6 +666,197 @@ function assistRender(){
 // The pilot server sits behind a login. After the login expires an /api call is answered with a redirect (refused here:
 // redirect:'error') or with a page that is not JSON. Nothing is retried, nothing navigates on its own, and no cookie or
 // login token is read here. 'Zaloguj ponownie' is a plain link to /_auth, shown only while online after such a failure.
+// --- Job context and saved calculations (EC-JOBS-WORKFLOW-1, docs/jobs-workflow-1.md) --------------------------------
+// The bounded context of the conversation's job, built in the tools frame from the original stores (ecHostBridge.jobContext →
+// EC.jobChatContext.build). It is used only when it was built for exactly the job revision `snapshot` names; otherwise null
+// (no job, an older tools frame, unreadable job data) and the request carries no job content, as before.
+// Disclosure (review fix F3). jobContextShown is what #job-context-preview renders right now: {context,jobId,state,text}, where
+// text is the JSON of the rendered context ('' = none). jobContextFlight marks the Send that owns the preview, from its press
+// until it ends ({context,owner}, and shown until its decision: see jobContextPress). The preview is not redrawn under it, and
+// after its request went it keeps the snapshot that request was sent with. data-context-json always carries the object whose fields
+// and omissions are rendered — never a newer one. States: unassigned, loading, unavailable, preview, changed, sent.
+// Identity (review finding N1). The preview belongs to ONE chat and ONE job (jobContextShown.context / .jobId), and a Send accepts
+// only a preview drawn for exactly that pair. Every step that changes the open chat or its job therefore asks for the preview
+// again in the same step: the job and chat selectors, Continue job and the tools-frame refresh (workspace-host.js), and — added
+// for N1 — New chat (the handler below), “Assign this draft” (hostAssign) and an archived or deleted open chat (bankManage).
+// Asked for another pair than the one on screen, the refresh first withdraws what is shown (state 'loading', nothing rendered),
+// so state 'preview' is never left standing for a chat or job it was not read for.
+let jobContextShown=null,jobContextFlight=null;
+const JOB_CONTEXT_PARTS={title:'job title',address:'address',revisionId:'job card version',revisionNumber:'job card version',notes:'notes',materials:'materials',measurements:'measurements',calculations:'saved calculations',omissions:'omissions'};
+function jobContextDiff(a,b){
+ if(!a)return 'no job data was shown before';
+ const x=JSON.parse(a),y=JSON.parse(b),out=[];
+ for(const k of new Set(Object.keys(x).concat(Object.keys(y))))if(JSON.stringify(x[k])!==JSON.stringify(y[k])){const n=JOB_CONTEXT_PARTS[k]||'other job data';if(!out.includes(n))out.push(n);}
+ return 'changed: '+(out.join(', ')||'details');
+}
+function jobContextPaint(els,context,jobId,state,c,preview,text){
+ const lines=c&&Array.isArray(preview)?preview.filter(x=>Array.isArray(x)&&typeof x[0]==='string'):[],json=c?JSON.stringify(c):'';
+ els.head.textContent=c?'Job context for “'+c.title+'”: '+c.notes.text.length+' of '+c.notes.totalChars+' note characters · '+c.materials.items.length+' of '+c.materials.total+' materials · '+c.measurements.items.length+' of '+c.measurements.total+' measurements · '+c.calculations.items.length+' of '+c.calculations.total+' saved calculations'+(c.omissions.length?' · omissions listed inside':''):state==='unassigned'?'Job context: none — unassigned chat':state==='loading'?'Job context: not available yet':'Job context: unavailable';
+ els.body.replaceChildren(...lines.map(([line,kind])=>node('p',line,kind==='omission'?'handoff-warning':kind==='head'?'job-context-head':'job-context-line')));
+ els.say.textContent=text;els.box.dataset.jobId=jobId||'';els.box.dataset.contextState=state;els.box.dataset.contextJson=json||'null';
+ jobContextShown={context,jobId,state,text:json};
+}
+// Preview of that context for the open conversation (#job-context-preview). Local reads only: it never sends anything; the
+// context is attached to a request only by the user's own Send. An answer that arrives after the conversation changed is dropped.
+let jobContextSeq=0;
+async function jobContextRefresh(){
+ const box=$('job-context-preview'),head=$('job-context-summary'),body=$('job-context-body'),say=$('job-context-status');if(!box||!head||!body||!say)return;
+ const my=++jobContextSeq,context=activeContextId,jobId=workspaceMeta&&workspaceMeta.targetJobId||null;
+ // A live Send of this chat owns the preview from its press until it ends: what it was pressed on and, after its request went,
+ // the snapshot it was sent with stay on screen (sendMessage then asks again). A cancelled or replaced Send holds nothing.
+ const els={box,head,body,say},flying=()=>!!jobContextFlight&&jobContextFlight.context===context&&jobContextFlight.owner===seq;
+ if(flying())return;
+ if(!jobId){jobContextPaint(els,context,null,'unassigned',null,null,'This chat has no job. No job data is sent with your messages.');return;}
+ let api=null,r=null;try{api=typeof hostApi==='function'?hostApi():null;}catch{}
+ if(!api||typeof api.jobContext!=='function'){jobContextPaint(els,context,jobId,'loading',null,null,'The local tools are still loading. Until this preview shows the job data, only the job identifier and version are sent.');return;}
+ // What is on screen was drawn for another chat, or for another job of this chat (New chat, Assign this draft, an archived or
+ // deleted open chat, a selector). It is withdrawn now, before the read, so that state 'preview' never stands for a chat or job
+ // it was not read for. The same chat and job keep what they show until the new answer arrives.
+ if(!jobContextShown||jobContextShown.context!==context||jobContextShown.jobId!==jobId)jobContextPaint(els,context,jobId,'loading',null,null,'Reading the job data of this chat on this device. Job content is sent only after it has been shown here.');
+ try{r=copy(await api.jobContext(jobId));}catch{r=null;}
+ if(my!==jobContextSeq||context!==activeContextId)return;
+ // The same chat was given another job while this answer was read: it is not drawn for a job it was not asked for.
+ if(jobId!==(workspaceMeta&&workspaceMeta.targetJobId||null))return;
+ if(flying())return;
+ const c=r&&r.ok===true&&r.context&&r.context.jobId===jobId?r.context:null;
+ // The explanation of a stopped Send (state 'changed') stays while the data it shows is still the current data: an answer that
+ // is exactly what is on screen redraws nothing. Different data is drawn as usual and replaces the explanation.
+ if(jobContextShown&&jobContextShown.state==='changed'&&jobContextShown.context===context&&jobContextShown.jobId===jobId&&jobContextShown.text===(c?JSON.stringify(c):''))return;
+ if(!c){jobContextPaint(els,context,jobId,'unavailable',null,null,'The data of this job could not be read on this device, so no job content is sent — only the job identifier and version.');return;}
+ jobContextPaint(els,context,jobId,'preview',c,r.preview,'Preview only — nothing was sent. Exactly this bounded copy goes to the online model with your next message when you press Send; if the job data differs at that moment, nothing is sent and the new data is shown here first. Photos, audio and archives are never sent.');
+}
+// The press of ONE Send (review finding P1). sendMessage calls it in the same task as the press, before its first asynchronous
+// step. From here until that Send ends nothing redraws the preview under it: the answer of a preview read that is still on its
+// way is dropped (the sequence number), a read asked for later is not started (the flight check above), and `shown` keeps
+// what the preview rendered at this instant. That copy is the one the Send is judged by (jobContextAtSend), whatever happens
+// while the lock and the job are read. Every way a Send dies raises seq (Cancel, offline, another tab, a chat switch, a newer
+// Send), and a flight whose owner is no longer seq holds nothing. A chat without a job shows and sends no job content: no record.
+function jobContextPress(owner){
+ if(!(workspaceMeta&&workspaceMeta.targetJobId))return;
+ ++jobContextSeq;jobContextFlight={context:activeContextId,owner,shown:jobContextShown};
+}
+// The job context of ONE explicit Send (review fix F3, policy STOP_AND_RETRY). It is read once, for the job version `snapshot`
+// that request names (identity, version and notes length must match, otherwise it is not used). Only when its serialized form
+// equals what the preview already renders is the request allowed to go — with exactly that object, shown as state 'sent' for
+// the whole flight. Any difference (first availability, changed journals under an unchanged card version, unreadable or
+// mismatched data) sends NOTHING: the preview shows the Send-time data as state 'changed', names what differs, and the user
+// presses Send again. → {ok:true,context|null} | {ok:false} (stopped) | {ok:false,gone:true} (the chat or its job changed)
+// Press rule (review finding P1). “What the preview already renders” is the copy held at the press of this Send
+// (jobContextFlight.shown), not whatever is on screen when the read returns: nothing redraws the preview between the press and
+// this decision, and the decision does not look at the screen. A press made while the preview was still loading has no shown
+// content and is stopped. A stopped Send hands the preview back with its explanation and asks for no new read. A Send that was
+// cancelled or replaced while it read decides and draws nothing ({ok:false,gone:true}); its caller then reads the preview again.
+async function jobContextAtSend(snapshot,owner){
+ const box=$('job-context-preview'),head=$('job-context-summary'),body=$('job-context-body'),say=$('job-context-status');if(!box||!head||!body||!say)return {ok:true,context:null};
+ const context=activeContextId,jobId=workspaceMeta&&workspaceMeta.targetJobId||null,els={box,head,body,say};
+ let api=null,r=null;try{api=typeof hostApi==='function'?hostApi():null;}catch{}
+ if(api&&typeof api.jobContext==='function'){try{r=copy(await api.jobContext(jobId));}catch{r=null;}}
+ if(context!==activeContextId||jobId!==(workspaceMeta&&workspaceMeta.targetJobId||null))return {ok:false,gone:true};
+ const flight=jobContextFlight;if(!flight||flight.owner!==owner||owner!==seq)return {ok:false,gone:true};
+ const got=r&&r.ok===true&&r.context?r.context:null,s=snapshot;
+ const c=got&&s&&got.jobId===jobId&&s.jobId===jobId&&got.revisionId===s.revisionId&&got.revisionNumber===s.revisionNumber&&got.notes&&got.notes.totalChars===s.notesLength?got:null;
+ const base=flight.shown,was=base&&base.context===context&&base.jobId===jobId?base.text:'',now=c?JSON.stringify(c):'';
+ if(was!==now)jobContextFlight=null;   // stopped: the preview is handed back with the explanation drawn below; no new read is asked for
+ if(was!==now){
+  jobContextPaint(els,context,jobId,'changed',c,r&&r.preview,(c?'The job data read at Send is not what this preview showed ('+jobContextDiff(was,now)+'). The preview now shows the current data.':got?'The job data read at Send does not belong to the job version of this message, so it was not used.':'The data of this job could not be read at Send.')+' Nothing was sent. Check it and press Send again'+(c?'.':' — the message then goes with the job identifier and version only, without job content.'));
+  box.open=true;return {ok:false};
+ }
+ jobContextFlight={context,owner};
+ jobContextPaint(els,context,jobId,'sent',c,r&&r.preview,c?'Attached to the message being sent now: exactly this bounded copy, as it was shown before Send. It stays here until the reply arrives; changes made to the job meanwhile are shown afterwards and go with the next message.':'The message being sent now carries only the job identifier and version — no job content.');
+ return {ok:true,context:c};
+}
+// Save the calculator result of this chat to the chat's own job. The same store and record contract as the Tools forms
+// (ecHostBridge.saveCalculation → EC.jobCalculationStore): the result is computed here by the registry, the store runs the
+// engine again and refuses anything else, the job is read from its original store and must still be the version just read.
+// No job is chosen automatically: without a job of this chat the button stays disabled and says why.
+// assistSave.link: the calculation this chat saved last ({context,jobId,tool,calculationId,revisionId,fingerprint,version}), kept
+// in memory only; a changed input of the same calculator is then saved as a new linked version. After a reload the link is
+// gone: an identical result is still recognised by the store (nothing is written twice), a changed one starts a new calculation.
+// Review fixes F2/F7. assistSave.conflict: a save that was refused because the linked chain moved or is gone
+// ({context,jobId,tool,code,calculationId}); it stays until the user chooses. assistSave.label: the name typed for the next save
+// ({context,jobId,tool,text}). Both belong to one chat, job and calculator and are never shown or used for another.
+const assistSave={busy:false,note:'',kind:'',key:'',link:null,conflict:null,label:null};
+const assistSaveKey=()=>activeContextId+'|'+(assistantMeta&&assistantMeta.tool?assistantMeta.tool.tool+'@'+assistantMeta.tool.fingerprint:'');
+function assistSaveLink(draft,jobId){const l=assistSave.link;return l&&l.context===activeContextId&&l.jobId===jobId&&l.tool===draft.tool?l:null;}
+const assistSaveOwn=(x,draft,jobId)=>x&&x.context===activeContextId&&x.jobId===jobId&&x.tool===draft.tool?x:null;
+const assistSaveName=l=>(l.label?'“'+l.label+'” · ':'')+'version '+l.version+(typeof l.savedAt==='string'?' · saved '+l.savedAt.slice(0,16).replace('T',' ')+' UTC':'');
+// Choice 1 after a moved or missing chain: read the job's saved calculations once and take the CURRENT head of that calculation
+// as the parent of the next save. Reads only — nothing is saved here; the user's values, result and name are untouched. The
+// later, separate save is judged again by the store (expected version of the chain and of the job).
+async function assistSaveRefresh(){
+ if(assistLocked()||assistSave.busy)return;
+ const draft=assistantMeta&&assistantMeta.tool,jobId=workspaceMeta&&workspaceMeta.targetJobId||null,context=activeContextId,generation=contextGeneration,key=assistSaveKey();
+ const conflict=draft&&assistSaveOwn(assistSave.conflict,draft,jobId);if(!conflict)return;
+ const say=(text,kind)=>{assistSave.key=key;assistSave.note=text;assistSave.kind=kind||'';};
+ assistSave.busy=true;say('Reading the saved calculations of the job…');assistRender();
+ try{
+  let r=null;try{const api=hostApi();r=typeof api.calculations==='function'?copy(await api.calculations(jobId)):null;}catch{r=null;}
+  if(context!==activeContextId||generation!==contextGeneration||assistSaveKey()!==key||(workspaceMeta&&workspaceMeta.targetJobId||null)!==jobId||assistSave.conflict!==conflict){say('The chat, its job or its calculator changed while the saved calculations were read. Nothing was selected or saved.','error');return;}
+  if(!r||r.ok!==true||!Array.isArray(r.calculations)){say('The saved calculations of this job could not be read right now, so no parent was selected. Nothing was saved. Try again, or save as a new calculation.','error');return;}
+  const entry=r.calculations.find(x=>x&&x.current&&x.current.calculationId===conflict.calculationId),cur=entry?entry.current:null;
+  if(!cur||!cur.calculator||cur.calculator.toolId!==draft.tool){assistSave.conflict={...conflict,code:'NOT_FOUND'};say('That saved calculation is not in this job any more, so it cannot get a new version. Nothing was saved. You can save this result as a new calculation.','error');return;}
+  assistSave.link={context,jobId,tool:draft.tool,calculationId:cur.calculationId,revisionId:cur.revisionId,fingerprint:'',version:cur.revisionNumber,label:cur.label,savedAt:cur.savedAt};assistSave.conflict=null;
+  say('Selected as parent: '+assistSaveName(assistSave.link)+'. Nothing was saved. Press “Save as new version in job” to add this result as version '+(cur.revisionNumber+1)+'.');
+ }finally{assistSave.busy=false;assistRender();}
+}
+// Choice 2: the next save creates a new calculation. Nothing is read and nothing is written here.
+function assistSaveNew(){
+ if(assistLocked()||assistSave.busy)return;
+ const draft=assistantMeta&&assistantMeta.tool,jobId=workspaceMeta&&workspaceMeta.targetJobId||null;if(!draft||!assistSaveOwn(assistSave.conflict,draft,jobId))return;
+ assistSave.conflict=null;assistSave.link=null;assistSave.key=assistSaveKey();assistSave.kind='';
+ assistSave.note='The next save creates a new calculation. Nothing was saved. Press “Save result to job” to create it.';assistRender();
+}
+function assistSaveRender(body,view,locked){
+ const draft=assistantMeta&&assistantMeta.tool;if(!draft)return;
+ const r=view.result,jobId=workspaceMeta&&workspaceMeta.targetJobId||null,job=jobId&&typeof hostJob==='function'?hostJob(jobId):null,link=assistSaveLink(draft,jobId),conflict=assistSaveOwn(assistSave.conflict,draft,jobId),typed=assistSaveOwn(assistSave.label,draft,jobId),name=typed?typed.text:link?link.label||'':'';
+ const box=node('div',undefined,'assist-save');box.id='assist-save';
+ const target=node('p',jobId?(job?'Save target: job “'+job.revision.title+'” — the job of this chat.'+(conflict?'':link?' Parent: '+assistSaveName(link)+' — a changed result or name is saved as its version '+(link.version+1)+'.':' A new calculation will be created.'):'Save target: the job of this chat is not available on this device.'):'Save target: none. This chat has no job; select a job at the top to save this result. No job is chosen automatically.','handoff-help');target.id='assist-save-target';
+ const b=node('button','','quiet');b.id='assist-save-job';b.type='button';b.onclick=assistSaveToJob;
+ const lab=node('label','Name of the saved calculation (optional)','handoff-help'),input=node('input');lab.htmlFor='assist-save-label';
+ input.id='assist-save-label';input.type='text';input.maxLength=160;input.autocomplete='off';input.placeholder='e.g. Kitchen feeder';input.value=name;input.disabled=locked||assistSave.busy||!job;
+ // The button follows the typed name without a redraw (a redraw would take the focus out of the field).
+ const paint=()=>{const same=!!link&&!conflict&&link.fingerprint===draft.fingerprint&&(link.label||'')===input.value.trim();b.textContent=same?'Saved to job · version '+link.version:link?'Save as new version in job':'Save result to job';b.disabled=locked||assistSave.busy||!job||!r||r.status!=='complete'||same||!!conflict;};
+ input.oninput=()=>{assistSave.label={context:activeContextId,jobId,tool:draft.tool,text:input.value};paint();};paint();
+ const say=node('p',assistSave.key===assistSaveKey()?assistSave.note:'',assistSave.kind==='error'?'handoff-warning':'handoff-help');say.id='assist-save-status';say.setAttribute('role','status');
+ box.append(target,lab,input,b);
+ if(conflict){
+  const cb=node('div',undefined,'assist-save-conflict'),again=node('button','Use the latest saved version as parent','quiet'),fresh=node('button','Save as a new calculation instead','quiet');
+  cb.id='assist-save-conflict';cb.dataset.code=conflict.code;cb.setAttribute('role','group');cb.setAttribute('aria-label','How to save this result');
+  again.id='assist-save-refresh';fresh.id='assist-save-new';again.type=fresh.type='button';again.disabled=fresh.disabled=locked||assistSave.busy;again.onclick=assistSaveRefresh;fresh.onclick=assistSaveNew;
+  cb.append(node('p',(conflict.code==='CONFLICT'?'The calculation saved from this chat got a newer version elsewhere (in Jobs or in another tab).':'The calculation saved from this chat is no longer in this job.')+' Nothing was written; your values, the result and the name are kept. Choose what the next save does — neither choice saves anything by itself.','handoff-warning'),again,fresh);
+  box.append(cb);
+ }
+ if(r&&r.status!=='complete')box.append(node('p','Only a complete calculated result can be saved to a job.','handoff-help'));
+ box.append(say);body.append(box);
+}
+async function assistSaveToJob(){
+ if(assistLocked()||assistSave.busy)return;
+ const draft=assistantMeta&&assistantMeta.tool,jobId=workspaceMeta&&workspaceMeta.targetJobId||null,context=activeContextId,generation=contextGeneration,key=assistSaveKey();
+ if(!draft||!jobId||assistSaveOwn(assistSave.conflict,draft,jobId))return;
+ // The name is read once, at this press: what the field shows now is what the record gets (surrounding spaces removed).
+ const typed=assistSaveOwn(assistSave.label,draft,jobId),linked=assistSaveLink(draft,jobId),label=(typed?typed.text:linked?linked.label||'':'').trim();
+ assistSave.busy=true;assistSave.key=key;assistSave.note='Saving to the job…';assistSave.kind='';assistRender();
+ try{
+  const api=hostApi();if(typeof api.saveCalculation!=='function')throw Error('This version of the local tools cannot save calculations to a job.');
+  let reg=null;try{reg=assistRegistry();}catch{}
+  const run=reg?reg.run(draft):null;
+  if(!run||!run.ok||!run.result||run.result.status!=='complete')throw Error('The calculator has no complete result on this device right now.');
+  const held=await assistJobRead();
+  if(!held)throw Error('The job of this chat is missing or cannot be read on this device.');
+  if(context!==activeContextId||generation!==contextGeneration||assistSaveKey()!==key)throw Error('The chat or its calculator changed while saving. Check the result and save again.');
+  const link=assistSaveLink(draft,jobId);
+  const r=copy(await api.saveCalculation({jobId,expectedJobRevisionId:held.snapshot.revisionId,origin:'chat',label,toolId:draft.tool,input:draft.input,result:run.result,parent:link?{calculationId:link.calculationId,expectedRevisionId:link.revisionId}:null}));
+  // The linked chain moved or is gone (review fix F2): nothing was written. The link is neither dropped nor moved here — the
+  // user chooses (assistSaveRefresh / assistSaveNew) and a later, separate press saves.
+  if(link&&r&&r.ok===false&&(r.code==='CONFLICT'||r.code==='NOT_FOUND')){assistSave.conflict={context,jobId,tool:draft.tool,code:r.code,calculationId:link.calculationId};throw Error(r.code==='CONFLICT'?'The calculation saved from this chat has a newer version elsewhere, so this result was not saved as its next version. Choose below how to save it.':'The calculation saved from this chat is no longer in this job, so this result was not saved as its next version. Choose below how to save it.');}
+  if(!r||r.ok!==true||!r.revision)throw Error((r&&Array.isArray(r.problems)&&r.problems.join(' '))||'The calculation was not saved.');
+  const rev=r.revision;
+  assistSave.link={context,jobId,tool:draft.tool,calculationId:rev.calculationId,revisionId:rev.revisionId,fingerprint:draft.fingerprint,version:rev.revisionNumber,label:rev.label,savedAt:rev.savedAt};
+  assistSave.note=(r.duplicate?'This exact result is already saved in the job (version '+rev.revisionNumber+'); nothing was written again.':'Saved to the job as calculation version '+rev.revisionNumber+'.')+' It is listed in the Jobs tab under “Saved calculations”.';assistSave.kind='';
+  jobContextRefresh();
+ }catch(e){assistSave.note=(e&&e.message||'The calculation was not saved.')+' Nothing was added to the job.';assistSave.kind='error';}
+ finally{assistSave.busy=false;assistRender();}
+}
 const API_LOST='The online chat server is not responding or the sign-in expired. Nothing was sent again; the text stays in the field, and local Jobs and tools keep working. Use “Sign in again” to return to the online chat.';
 let connectSeq=0;
 function relogin(show){const a=$('relogin');if(a)a.hidden=!(show&&navigator.onLine);}
@@ -737,6 +929,9 @@ async function sendMessage(){
  // spent: a request was dispatched and its answer has not yet told whether the server counted it.
  busy=true;controller=new AbortController();controls();let pending=null,source='',spent=false;
  try{
+  // The disclosure this Send is judged by is the “Job context” preview as it stands at this press (review finding P1): it is
+  // taken here, in the same task as the press and before the first asynchronous step, and held until this Send ends.
+  jobContextPress(myseq);
   // Save the text before any network use, so a failed or cancelled send keeps it. A failed save sends nothing.
   // bankSync runs even when the text is already saved: a conversation changed by another tab is never sent from here.
   await hostExclusive(()=>{
@@ -760,8 +955,15 @@ async function sendMessage(){
   // conversation writes to — never the job's content. No form snapshot is sent: an open form enters the conversation only
   // through the explicit „Użyj otwartego kalkulatora”, which imports it into the draft once.
   const held=await assistJobRead();if(!current())return;
+  // EC-JOBS-WORKFLOW-1: the bounded context of that same job revision (notes, materials, measurements, saved calculation
+  // snapshots; every omission named). Read now, for this explicit Send only; null when the chat has no job or the data cannot
+  // be read — the request then carries no job content. It is never read from another conversation or another job.
+  // Review fix F3: what is sent is exactly what the preview already shows, or nothing is sent (jobContextAtSend).
+  const disclosed=workspaceMeta&&workspaceMeta.targetJobId?await jobContextAtSend(held?held.snapshot:null,myseq):{ok:true,context:null};if(!current())return;
+  if(!disclosed.ok){status('Nothing was sent: the job data read at Send is not what “Job context” showed. It now shows the current data — check it and press Send again. Your text is kept.','error');scheduleInputSave(0);return;}
+  const jobContext=held?disclosed.context:null;
   if(!formHeld())throw formDrop(ASSIST_FORM_BEFORE);
-  const contextToken=assistToken(),sent=ASession.request({requestId,text,state:before,lang:'en',contextToken,toolDraft:assistantMeta&&assistantMeta.tool?copy(assistantMeta.tool):null,form:null,job:held?held.snapshot:null,clock:held?ASession.clock(new Date()):null});
+  const contextToken=assistToken(),sent=ASession.request({requestId,text,state:before,lang:'en',contextToken,toolDraft:assistantMeta&&assistantMeta.tool?copy(assistantMeta.tool):null,form:null,job:held?held.snapshot:null,jobContext,clock:held?ASession.clock(new Date()):null});
   status('The model is organizing the message and taking the earlier chat into account…');pending=node('p','Reading the message…','pending');$('messages').append(pending);pending.scrollIntoView({block:'nearest'});
   spent=true;
   const r=await fetch('/api/assist',{method:'POST',headers:{'Content-Type':'application/json','X-EC-Token':used,'X-EC-Request-Id':requestId},body:JSON.stringify(sent),signal:controller.signal,redirect:'error'}).catch(apiLost);
@@ -805,7 +1007,7 @@ async function sendMessage(){
   else if(e.sessionToken){pending?.remove();if(await renewSession(used)&&current())status(RENEWED_TALK);}
   else{if(e.reauth&&token===used)token=null;status(e.message,'error');relogin(!!e.reauth);}
  }}
- finally{if(spent)budgetNote('unknown');pending?.remove();if(myseq===seq){busy=false;controller=null;controls();$('input').focus();}}
+ finally{if(jobContextFlight&&jobContextFlight.owner===myseq){jobContextFlight=null;jobContextRefresh();}if(spent)budgetNote('unknown');pending?.remove();if(myseq===seq){busy=false;controller=null;controls();$('input').focus();}}
 }
 $('composer').addEventListener('submit',e=>{e.preventDefault();sendMessage();});
 $('input').addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefault();sendMessage();}});
@@ -822,6 +1024,9 @@ const editBlocked=()=>storageBroken||bankBooting||busy||audioBusy||recording||wr
 // Unsent text is flushed into the chat that is left exactly as typed, whitespace included; the field is only emptied for the new one.
 // newBusy is always released (finally), also when drawing the pending state throws before the lock is requested: the press
 // then starts nothing, as before, and is reported as a failure instead of leaving the button disabled until a reload.
+// A chat that was really created is another chat for the job-context preview (review finding N1): the preview is asked for
+// again in the step that created it, so the first Send of the new chat is judged against a preview drawn for that chat. A
+// refused press and a reused empty chat change no identity and ask for nothing.
 $('new').onclick=async()=>{
  if(newBusy)return;
  if(newBlockReason()){newStatusShow();return;}
@@ -829,7 +1034,7 @@ $('new').onclick=async()=>{
  let created=false,failure=null,asked=false;
  try{
   newStatusShow();controls();asked=true;
-  await hostExclusive(()=>{if(editBlocked())throw Error('Finish the current operation first.');flushInput();bankSync();if(contextBlank())return;openNewContext(workspaceMeta?.targetJobId||null);created=true;newFreshId=activeContextId;if(typeof hostSelected!=='undefined'){hostSelected.clear();hostAcks.clear();}});
+  await hostExclusive(()=>{if(editBlocked())throw Error('Finish the current operation first.');flushInput();bankSync();if(contextBlank())return;openNewContext(workspaceMeta?.targetJobId||null);created=true;newFreshId=activeContextId;if(typeof hostSelected!=='undefined'){hostSelected.clear();hostAcks.clear();}jobContextRefresh();});
  }catch(e){failure=e;}
  finally{newBusy=false;}
  // A refusal (limit, quota, another tab, no lock): the chat and the text that were on the screen are still there, with the reason.
@@ -971,7 +1176,9 @@ function bankManage(targetId,change){
  if(follow){
   // This document's own journal record of the conversation it just left: its text is in the archived entry, or was deleted on request.
   if(journal&&journal.contextId===targetId){try{DraftRecovery.clearExact(localStorage,journal.key,journal.raw);}catch{}journal=null;}
-  activateEntry(CBank.get(bank,follow.contextId));
+  // Another chat is open from here on (review finding N1): its job-context preview is asked for in this same step. A refusal
+  // above threw before anything changed, so the preview of the chat that stays open is then left exactly as it is.
+  activateEntry(CBank.get(bank,follow.contextId));jobContextRefresh();
  }
  return {...result,switched:!!follow,unsaved:unsaved?unsaved.message||'error':''};
 }

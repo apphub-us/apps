@@ -12,6 +12,9 @@ const J=require('../../core/src/jobs/jobCard.js');
 const M=require('../../core/src/jobs/jobMeasurement.js');
 // Only decimal(): the existing bounded PL/EN number parser of the voice flow. No second number grammar is kept here.
 const V=require('../../core/src/jobs/jobVoiceIntent.js');
+// EC-JOBS-WORKFLOW-1: the closed shape, limits and identity rule of the optional bounded job context. The same module
+// builds it in the browser; nothing of it is trusted here without this validation.
+const JC=require('../../core/src/jobs/jobChatContext.js');
 
 const PROTOCOL='ec.assist',VERSION=1;
 const TOOL=Object.freeze({MATERIALS:'ec_materials_propose',NOTE:'ec_job_note_propose',MEASUREMENT:'ec_job_measurement_propose',CLARIFY:'ec_clarify'});
@@ -25,6 +28,9 @@ const LANGS=Object.freeze(['pl','en']);
 const REQUEST_ID=/^[a-zA-Z0-9-]{8,80}$/,CONTEXT_TOKEN=/^[A-Za-z0-9_-]{8,80}$/;
 const CONTROL=/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/,CONTROL_ALL=/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g;
 const ASSISTANT_KEYS=['lang','contextToken','baseFingerprint','toolDraft','form','job','clock'];
+// The one additive member of ec.assist v1: `jobContext`, present only when the client attached a bounded context of the
+// selected job. A request without it is exactly the earlier request (an unassigned chat never carries it).
+const ASSISTANT_KEYS_CONTEXT=ASSISTANT_KEYS.concat('jobContext');
 const MODES=Object.freeze(['not_recorded','AC','DC']);
 const QUANTITIES=Object.freeze(Object.keys(M.UNITS));
 const UNIT_VALUES=Object.freeze([...new Set(QUANTITIES.flatMap(q=>M.UNITS[q]))]);
@@ -131,12 +137,22 @@ const isChecked=v=>CHECKED.has(v);
 function request(input){
  if(!exact(input,['protocol','version','requestId','text','state','assistant'])||input.protocol!==PROTOCOL||input.version!==VERSION||typeof input.requestId!=='string'||!REQUEST_ID.test(input.requestId)||!bounded(input.text,LIMITS.text,true))throw err('ASSIST_REQUEST',MSG.request,400);
  let state;try{state=C.state(input.state);}catch{throw err('ASSIST_STATE',MSG.state,400);}
- const a=input.assistant;
- if(!exact(a,ASSISTANT_KEYS)||!LANGS.includes(a.lang)||typeof a.contextToken!=='string'||!CONTEXT_TOKEN.test(a.contextToken)||typeof a.baseFingerprint!=='string'||a.baseFingerprint.length>LIMITS.fingerprint)throw contextError();
+ const a=input.assistant,withContext=plain(a)&&own(a,'jobContext');
+ if(!exact(a,withContext?ASSISTANT_KEYS_CONTEXT:ASSISTANT_KEYS)||!LANGS.includes(a.lang)||typeof a.contextToken!=='string'||!CONTEXT_TOKEN.test(a.contextToken)||typeof a.baseFingerprint!=='string'||a.baseFingerprint.length>LIMITS.fingerprint)throw contextError();
  let toolDraft,form,job,clock;
  try{toolDraft=readDraft(a.toolDraft);form=readForm(a.form);job=readJob(a.job);clock=readClock(a.clock);}
  catch(e){throw e&&e.safe===true?e:contextError();}
  if(job&&!clock)throw contextError();
+ // Bounded job context: only together with the job of this request, and only when its kind, version, closed shape, every
+ // count / string / total limit and its job identity, revision and notes length agree with that job. Malformed, oversized
+ // or another job's content is refused here, before any budget is reserved; nothing of it is trimmed or repaired.
+ let jobContext=null;
+ if(withContext){
+  if(!job)throw contextError();
+  const read=JC.validate(a.jobContext,job);
+  if(!read.ok)throw contextError();
+  jobContext=read.context;
+ }
  const fingerprint=baseFingerprint({revision:state.revision,toolDraft,form,job});
  if(fingerprint!==a.baseFingerprint)throw mismatch();
  // contract.cjs accepts a state revision up to 100 and every answer adds one, so a state already at the ceiling can
@@ -146,6 +162,9 @@ function request(input){
  const checked={requestId:input.requestId,text:input.text,state,lang:a.lang,contextToken:a.contextToken,toolDraft,form,job,clock,baseFingerprint:fingerprint,history,context:''};
  try{checked.context=modelContext(checked);}catch{throw contextError();}
  if(history.reduce((n,m)=>n+m.content.length,checked.context.length+input.text.length)>LIMITS.context)throw err('CONTEXT_LIMIT',MSG.contextLimit);
+ // The validated context and its provider text: one labelled JSON block of untrusted job DATA. It is sent as a separate
+ // data message, never appended to the instructions, and it is not part of the history/context character limit above.
+ if(jobContext){checked.jobContext=jobContext;checked.jobContextText=JC.serialize(jobContext);}
  Object.freeze(checked);CHECKED.add(checked);
  return checked;
 }

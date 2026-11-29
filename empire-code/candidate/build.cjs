@@ -8,7 +8,7 @@
 //         candidate/build-manifest.generated.json (hash record; not a served asset)
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 
-const BUILD='PRIVATE-PILOT-8';
+const BUILD='PRIVATE-PILOT-9';
 // The 18 browser paths of the historical baseline, in the order input/BROWSER-BASELINE.json lists them. Fixed: the
 // baseline file and the matching input/RELEASE.json pins must name exactly these, and neither file is ever edited.
 const BASELINE_PATHS=Object.freeze(['conversation-bank.js','draft-recovery.js','handoff-session.js','index.html','material-edit-host.js','style.css','sw.js','ui.js','workspace-host.js','workspace/handoff.js','workspace/host-core.css','workspace/host-core.js','workspace/icon-192.png','workspace/icon-512.png','workspace/icon.svg','workspace/manifest.json','workspace/material-edit.js','workspace/mobile.html']);
@@ -26,6 +26,13 @@ const ASSET_PATHS=Object.freeze(['assistant-session.js','conversation-bank.js','
 const CHANGED=Object.freeze(['conversation-bank.js','draft-recovery.js','handoff-session.js','index.html','material-edit-host.js','style.css','sw.js','ui.js','workspace-host.js','workspace/handoff.js','workspace/host-core.js','workspace/material-edit.js','workspace/mobile.html']);
 // Everything else of the baseline stays SHA-protected, byte for byte: workspace/host-core.css, the three icons, workspace/manifest.json.
 const PROTECTED=Object.freeze(BASELINE_PATHS.filter(p=>!CHANGED.includes(p)));
+// EC-JOBS-WORKFLOW-1: a protected file never becomes changeable. The single exception to "historical bytes only" is one exact
+// successor: for the one path listed here the build also accepts precisely the authorized bytes (this SHA-256, this length),
+// and only while the historical pin is still the recorded one. Every other byte sequence of that file is refused as before.
+// The historical pin stays untouched in input/ and stays reported as baselineSha256; sha256 is that of the bytes actually
+// read, and the row's status is then 'changed' (it is not the baseline). The file is NOT added to CHANGED.
+//   workspace/host-core.css  the historical 494-byte hosted-core sheet -> the authorized 3654-byte sheet (Saved calculations / Tools save-strip controls)
+const PROTECTED_SUCCESSORS=Object.freeze([Object.freeze({path:'workspace/host-core.css',baselineSha256:'04fd91dcb47ee911ae8647509a079e78ce7d6ff2885b056ce921719a262d1b2c',sha256:'d14183cd3439185ed743a4b8e5eea81c32519d918f72d5daddc4a1cace64cf5e',bytes:3654})]);
 // What makes workspace/mobile.html the HOSTED copy of core/mobile.html: the host stylesheet, the root-scoped worker
 // registration and the four host scripts, in this order, as the last bytes of the file. A raw core copy has none of them.
 // The bridge is last: it needs window.EC (the generated bundle), the page's own functions and the host core before it.
@@ -73,6 +80,7 @@ function whitelist(){
  const all=[...BASELINE_PATHS,...ADDED];
  if(BASELINE_PATHS.length!==18||ADDED.length!==2||ASSET_PATHS.length!==20||new Set(all).size!==20||[...all].sort().join('\n')!==ASSET_PATHS.join('\n'))fail('asset whitelist is inconsistent');
  if(CHANGED.length!==13||new Set(CHANGED).size!==13||!CHANGED.every(p=>BASELINE_PATHS.includes(p))||PROTECTED.length!==5)fail('changed-asset list is inconsistent');
+ if(PROTECTED_SUCCESSORS.length!==1||!PROTECTED_SUCCESSORS.every(s=>Object.isFrozen(s)&&PROTECTED.includes(s.path)&&!CHANGED.includes(s.path)&&HEX.test(s.baselineSha256)&&HEX.test(s.sha256)&&s.sha256!==s.baselineSha256&&Number.isInteger(s.bytes)&&s.bytes>0))fail('protected-successor list is inconsistent');
 }
 // Refuses symlinks, special files, unknown files and unknown directories; requires every whitelisted file.
 function scan(browserDir){
@@ -107,6 +115,8 @@ function compute(options={}){
  if([...baseline.keys()].join('\n')!==BASELINE_PATHS.join('\n'))fail('baseline does not list exactly the 18 baseline paths');
  for(const p of BASELINE_PATHS)if(release.get('app/'+p)!==baseline.get(p))fail('baseline and release pins disagree: '+p);
  for(const p of ADDED)if(release.has('app/'+p))fail('added asset has a historical release pin: '+p);
+ // The exact-successor authorization exists only beside the historical pin it names: with any other pin the build refuses.
+ for(const s of PROTECTED_SUCCESSORS)if(baseline.get(s.path)!==s.baselineSha256)fail('protected successor does not match the historical pin: '+s.path);
 
  scan(browserDir);
  const sources=new Map();
@@ -120,8 +130,9 @@ function compute(options={}){
    sources.set(p,{bytes,sha256:hash,mime,baselineSha256:null,status:'added'});
    continue;
   }
-  const pinned=baseline.get(p);
-  if(!CHANGED.includes(p)&&hash!==pinned)fail('protected asset modified: '+p);
+  const pinned=baseline.get(p),successor=PROTECTED_SUCCESSORS.find(s=>s.path===p);
+  // Protected: the historical bytes, or exactly the one authorized successor of that same path (digest and length). Nothing else.
+  if(!CHANGED.includes(p)&&hash!==pinned&&!(successor&&hash===successor.sha256&&bytes.length===successor.bytes))fail('protected asset modified: '+p);
   sources.set(p,{bytes,sha256:hash,mime,baselineSha256:pinned,status:hash===pinned?'baseline':'changed'});
  }
 
@@ -176,7 +187,7 @@ function compute(options={}){
  const promptModule=header+'export const PROMPT='+jsString(prompt)+';\n';
  const manifest={
   build:BUILD,shellPin:pin,cacheName,baselineFileSha256:sha256(baselineBytes),
-  changedAllowed:[...CHANGED],addedAssets:[...ADDED],
+  changedAllowed:[...CHANGED],addedAssets:[...ADDED],protectedSuccessorsAllowed:PROTECTED_SUCCESSORS.map(s=>({path:s.path,baselineSha256:s.baselineSha256,sha256:s.sha256,bytes:s.bytes})),
   sources:ASSET_PATHS.map(p=>({path:p,bytes:sources.get(p).bytes.length,sha256:sources.get(p).sha256,baselineSha256:sources.get(p).baselineSha256,status:sources.get(p).status})),
   served:[...served].map(([url,a])=>({url,bytes:a.bytes.length,mime:a.mime,sha256:a.sha256})),
   shell,serviceWorker:{templateSha256:sources.get('sw.js').sha256,generatedSha256:swSha},
@@ -197,7 +208,7 @@ function build(options={}){
  if(options.write!==false){writeOut(result.root,OUT.assets,result.assetsModule);writeOut(result.root,OUT.prompt,result.promptModule);writeOut(result.root,OUT.manifest,result.manifestJson);}
  return result;
 }
-module.exports={BUILD,BASELINE_PATHS,ADDED,ASSET_PATHS,CHANGED,PROTECTED,WORKSPACE_HOST_WIRING,INDEX_REFS,INDEX_SCRIPT_ORDER,MIME,OUT,PH_PIN,PH_MANIFEST,CACHE_PREFIX,sha256,compute,build};
+module.exports={BUILD,BASELINE_PATHS,ADDED,ASSET_PATHS,CHANGED,PROTECTED,PROTECTED_SUCCESSORS,WORKSPACE_HOST_WIRING,INDEX_REFS,INDEX_SCRIPT_ORDER,MIME,OUT,PH_PIN,PH_MANIFEST,CACHE_PREFIX,sha256,compute,build};
 
 if(require.main===module){
  try{

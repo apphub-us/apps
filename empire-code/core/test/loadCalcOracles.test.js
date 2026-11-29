@@ -106,12 +106,17 @@ describe('INTEGRATION — B2 registers and injects the accepted core (supersedes
       ['favoritesStore', 'storage/favoritesStore.js'], ['codeSources', 'refs/codeSources.js'],
       // old baseline (CONVERTER-WH-1): Wh battery runtime, no dependencies
       ['batteryRuntime', 'calc/batteryRuntime.js'],
-      // NEW (EC-AUDIT-FIX-1 stage 5): the conversational calculator registry, LAST because it requires batteryRuntime and the engines above
+      // NEW (EC-AUDIT-FIX-1 stage 5): the conversational calculator registry, after batteryRuntime and the engines above, which it requires (index 43)
       ['conversationTools', 'calc/conversationTools.js'],
+      // NEW (EC-JOBS-WORKFLOW-1): saved calculations of a job and the bounded job context of a Chat request, appended after the
+      // unchanged 44: jobCalculation requires the registry directly above; jobCalculationStore requires jobCalculation and jobCard;
+      // jobChatContext requires nothing and is LAST
+      ['jobCalculation', 'jobs/jobCalculation.js'], ['jobCalculationStore', 'jobs/jobCalculationStore.js'], ['jobChatContext', 'jobs/jobChatContext.js'],
     ]);
-    // 44 = 11 existing + 3 A modules + the 30 listed above (the former count of 39 predates the audit modules)
-    assert.strictEqual(ids.length, 44); assert.strictEqual(ids[0][0], 'tables'); assert.strictEqual(ids[10][0], 'pullBoxLayout');
-    assert.strictEqual(new Set(ids.map((m) => m[0])).size, 44, 'every public module id is registered exactly once');
+    // 47 = 11 existing + 3 A modules + the 33 listed above (the former count of 44 predates the three EC-JOBS-WORKFLOW-1 modules)
+    assert.strictEqual(ids.length, 47); assert.strictEqual(ids[0][0], 'tables'); assert.strictEqual(ids[10][0], 'pullBoxLayout');
+    assert.strictEqual(new Set(ids.map((m) => m[0])).size, 47, 'every public module id is registered exactly once');
+    assert.deepStrictEqual(ids[43], ['conversationTools', 'calc/conversationTools.js'], 'the registry keeps its index; only the three job-workflow modules follow it');
     const app = fs.readFileSync(path.join(ROOT, 'mobile.html'), 'utf8');
     for (const f of RUNTIME) assert.ok(app.includes('  // ---- ' + f + ' ----'), 'generated block for ' + f);
   });

@@ -3,7 +3,7 @@
 // Local files only; no network, no storage. Run: node --test tests/
 //
 // What is NOT repeated here: the behaviour of the registry (core/test/stage5Tools.test.js), of the job adapter
-// (core/test/stage5JobActions.test.js), of the bridge (tests/stage5-form-bridge.test.cjs), the exact 44-entry list
+// (core/test/stage5JobActions.test.js), of the bridge (tests/stage5-form-bridge.test.cjs), the exact 47-entry list
 // (core/test/loadCalcServiceUi.test.js) and the staleness of the two shipped pages (tests/converter-wh-runtime.test.cjs).
 // What IS covered only here: the generated bundle embeds the registry and the adapter verbatim and exactly once, their
 // real require() statements resolve to modules registered before them, and the code that runs inside the bundle is
@@ -19,6 +19,15 @@ const STAGE5={
  jobConversationActions:{file:'jobs/jobConversationActions.js',after:'jobVoiceBatch',requires:['./jobCard.js','./jobCardStore.js','./jobMeasurement.js','./jobMeasurementStore.js']},
  conversationTools:{file:'calc/conversationTools.js',after:'batteryRuntime',requires:['./tables','./batteryRuntime','./ampacity','./voltageDrop','./wireSizing','./conduitFill','./boxFill','./motor','./grounding','./pullBox','./loadCalcFacade.js','./loadCalcServiceSizing.js']}
 };
+// EC-JOBS-WORKFLOW-1: the three modules registered after the registry, with their dependency lists as written in the
+// three sources (hand-copied; compared with the files below). jobCalculation reaches the registry through the one
+// cross-directory path '../calc/conversationTools.js', which the shim maps to the id by an explicit alias line.
+const JOBS_WORKFLOW={
+ jobCalculation:{file:'jobs/jobCalculation.js',at:44,after:'conversationTools',requires:['../calc/conversationTools.js']},
+ jobCalculationStore:{file:'jobs/jobCalculationStore.js',at:45,after:'jobCalculation',requires:['./jobCalculation.js','./jobCard.js']},
+ jobChatContext:{file:'jobs/jobChatContext.js',at:46,after:'jobCalculationStore',requires:[]}
+};
+const REGISTRY_ALIAS={path:'../calc/conversationTools.js',id:'conversationTools',line:'    if (key === "../calc/conversationTools") key = "conversationTools";'};
 const ids=()=>GEN.MODULES.map(m=>m.id);
 const raw=file=>fs.readFileSync(path.join(SRC,file),'utf8');
 // Exactly what tools/build-calc.js embeds: line endings normalised, trailing whitespace dropped, nothing else.
@@ -44,7 +53,7 @@ function embedded(block,index){
 
 test('stage 5 modules are registered once, directly after the stated module, and after every module they require()',()=>{
  const list=ids();
- assert.equal(list.length,44);assert.equal(new Set(list).size,44);
+ assert.equal(list.length,47);assert.equal(new Set(list).size,47);assert.equal(new Set(GEN.MODULES.map(m=>m.file)).size,47,'no source file is registered twice');
  for(const [id,spec] of Object.entries(STAGE5)){
   const at=list.indexOf(id);
   assert.ok(at>=0,id+' is not registered');assert.equal(list.lastIndexOf(id),at,id);
@@ -62,7 +71,33 @@ test('stage 5 modules are registered once, directly after the stated module, and
    assert.equal(GEN.MODULES[list.indexOf(dep)].file,path.dirname(spec.file)+'/'+dep+'.js',dep+' resolves to the same file in Node and in the bundle');
   }
  }
- assert.equal(list[list.length-1],'conversationTools','the registry is last: it requires batteryRuntime');
+ assert.equal(list.indexOf('conversationTools'),43,'the registry keeps index 43, the last of the 44 earlier modules: it requires batteryRuntime');
+ // EC-JOBS-WORKFLOW-1: exactly three modules follow the registry — these identities, this order, nothing after them.
+ assert.deepEqual(GEN.MODULES.slice(44).map(m=>({...m})),Object.entries(JOBS_WORKFLOW).map(([id,spec])=>({id,file:spec.file})),'the three job-workflow modules are the last three');
+ for(const [id,spec] of Object.entries(JOBS_WORKFLOW)){
+  const at=list.indexOf(id);
+  assert.equal(at,spec.at,id+' position');assert.equal(list.lastIndexOf(id),at,id);
+  assert.deepEqual({...GEN.MODULES[at]},{id,file:spec.file});
+  assert.equal(list[at-1],spec.after,id+' follows '+spec.after);
+  // the real dependency list of the source, in source order
+  assert.deepEqual(requiresOf(raw(spec.file)),spec.requires,id+' gained or lost a require(): review its position in tools/build-calc.js');
+  for(const p of spec.requires){
+   // a local sibling ('./x.js': the shim strips './' and '.js'), or the one aliased cross-directory path to the registry
+   let dep;
+   if(p===REGISTRY_ALIAS.path){dep=REGISTRY_ALIAS.id;assert.equal(bundle().block.split(REGISTRY_ALIAS.line).length-1,1,'the shim carries exactly one alias line for '+p);}
+   else{assert.match(p,/^\.\/[A-Za-z0-9]+\.js$/,p);dep=p.slice(2,-3);}
+   assert.ok(list.indexOf(dep)>=0,id+' requires an unregistered module: '+dep);
+   assert.ok(list.indexOf(dep)<at,id+' is registered before its dependency '+dep);
+   const nodeFile=path.posix.normalize(path.posix.join(path.posix.dirname(spec.file),p));
+   assert.ok(fs.existsSync(path.join(SRC,nodeFile)),'the Node path of '+p+' exists');
+   assert.equal(GEN.MODULES[list.indexOf(dep)].file,nodeFile,dep+' resolves to the same file in Node and in the bundle');
+  }
+ }
+ assert.equal(list[list.length-1],'jobChatContext','the dependency-free job context is last');
+ // jobArchive (registered earlier) require()s './jobCalculation.js' (registered later). That is sound only because the shim
+ // resolves a module when it is first required and no module is required before every module is registered.
+ assert.ok(requiresOf(raw('jobs/jobArchive.js')).includes('./jobCalculation.js'),'jobArchive reads saved calculations through the one model');
+ {const b=bundle().block;assert.ok(b.lastIndexOf('\n  __reg[')<b.indexOf('\n  var api = {};')&&b.indexOf('\n  var api = {};')<b.indexOf('\n  api["tables"] = __require("tables");'),'every registration precedes the first __require call');}
  // the job adapter writes through the ORIGINAL models and stores; it does not pull in the capture journal or the materials model
  for(const other of ['jobVoiceBatch','jobMaterial','jobMaterialStore','jobConversationHandoff'])assert.ok(!STAGE5.jobConversationActions.requires.some(p=>p.includes(other)),other);
 });

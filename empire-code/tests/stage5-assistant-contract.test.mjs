@@ -542,7 +542,20 @@ test('sources: no storage, logging, environment switch or job store in the assis
  assert.ok(!/\bfetch\(/.test(contract)&&!/\bfetch\(/.test(prompt)&&!/OPENAI_API_KEY|\benv\b/.test(contract));
  assert.equal(provider.match(/\bfetch\(/g).length,1);assert.equal(provider.match(/OPENAI_API_KEY/g).filter(Boolean).length,2);
  assert.ok(provider.indexOf('OPENAI_API_KEY.trim()')>provider.indexOf('export async function createCloudAssistantProvider'));
- for(const m of contract.matchAll(/require\('([^']+)'\)/g))assert.ok(['node:crypto','./contract.cjs','../../core/src/calc/conversationTools.js','../../core/src/jobs/jobCard.js','../../core/src/jobs/jobMeasurement.js','../../core/src/jobs/jobVoiceIntent.js'].includes(m[1]),m[1]);
+ // EC-JOBS-WORKFLOW-1: one more module is allowed by its exact path — the pure job-context model. No directory is allowed:
+ // the jobs modules the contract may load are exactly these four, each once, and none of them is a store.
+ const JOB_CONTEXT='../../core/src/jobs/jobChatContext.js';
+ const required=[...contract.matchAll(/require\('([^']+)'\)/g)].map(m=>m[1]);
+ for(const p of required)assert.ok(['node:crypto','./contract.cjs','../../core/src/calc/conversationTools.js','../../core/src/jobs/jobCard.js','../../core/src/jobs/jobMeasurement.js','../../core/src/jobs/jobVoiceIntent.js',JOB_CONTEXT].includes(p),p);
+ assert.deepEqual(required.filter(p=>p.includes('/jobs/')),['../../core/src/jobs/jobCard.js','../../core/src/jobs/jobMeasurement.js','../../core/src/jobs/jobVoiceIntent.js',JOB_CONTEXT],'the job modules of the contract, each required once');
+ assert.ok(!required.some(p=>/Store/.test(p)),'no store module is required');
+ // The allowed module is held to the same rules as the assistant modules, and to more: it is a leaf (no require/import at
+ // all, so its dependency graph is this one file), with no network, environment, key, global, timer or clock access.
+ const jobContext=await readFile(new URL('../core/src/jobs/jobChatContext.js',import.meta.url),'utf8');
+ for(const re of [/console\./,/localStorage|indexedDB|\bcaches\b/,/process\.env/,/jobCardStore|jobMeasurementStore|jobMaterialStore/,/\beval\(|new Function/,/Math\.random/])assert.ok(!re.test(jobContext),'jobChatContext.js: '+re);
+ for(const re of [/\brequire\s*\(/,/\bimport\b/,/job[A-Za-z]*Store/,/\bfetch\(/,/XMLHttpRequest|WebSocket|sendBeacon/,/OPENAI_API_KEY|\benv\b|\bprocess\b/,/\b(?:document|window|globalThis|navigator)\b/,/setTimeout|setInterval/,/Date\.now|new Date\(\s*\)/,/sk-[A-Za-z0-9_-]{20,}/])assert.ok(!re.test(jobContext),'jobChatContext.js: '+re);
+ assert.ok(jobContext.startsWith("'use strict';"));
+ assert.deepEqual(Object.keys(require('../core/src/jobs/jobChatContext.js')),['KIND','VERSION','LIMITS','KEYS','HEADER','build','validate','serialize','preview','omissionsOf'],'the whole surface of the allowed module: data and pure functions');
  assert.equal(typeof ASSISTANT_PROMPT,'string');assert.ok(ASSISTANT_PROMPT.length>500&&ASSISTANT_PROMPT.length<12000);
  assert.ok(!/sk-[A-Za-z0-9_-]{20,}/.test(contract+provider+prompt));
 });

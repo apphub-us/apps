@@ -69,19 +69,26 @@ describe('LC-SERVICE-UI-1 — bundle registration and exact parity', () => {
     // EC-AUDIT-FIX-1: the explicit list is 44 modules. The former count of 41 was already stale by one (stage 3 inserted
     // materialQuantity before jobMaterial); stage 5 adds jobConversationActions after jobVoiceBatch and conversationTools
     // after batteryRuntime. Hand-written, in order — the builder never scans a directory, and neither does this list.
+    // EC-JOBS-WORKFLOW-1: 47 modules — those 44, unchanged and in the same order, plus exactly three appended after the registry:
+    // jobCalculation (requires conversationTools), jobCalculationStore (requires jobCalculation and jobCard), jobChatContext (requires nothing).
     const EXPECTED = ['tables', 'ampacity', 'voltageDrop', 'conduitFill', 'boxFill', 'motor', 'grounding', 'wireSizing', 'pullBox', 'pullBoxEntryGeometry', 'pullBoxLayout',
       'loadCalcState', 'loadCalcInput', 'loadCalc', 'loadCalcInputV2', 'loadCalcOpt82', 'loadCalcFacade', 'loadCalcStateV2', 'loadCalcStorageV2', 'loadCalcServiceSizing', 'loadCalcServiceRecord',
       'jobCard', 'jobCardStore', 'jobMeasurement', 'jobMeasurementStore', 'materialQuantity', 'jobMaterial', 'jobMaterialStore', 'jobPhoto', 'jobPhotoFile', 'jobPhotoStore',
       'jobArchive', 'jobArchiveFile', 'jobArchiveSource', 'jobRestore', 'jobRestoreStore', 'jobVoiceMaterials', 'jobVoiceIntent', 'jobVoiceBatch', 'jobConversationActions',
-      'favoritesStore', 'codeSources', 'batteryRuntime', 'conversationTools'];
-    assert.strictEqual(EXPECTED.length, 44); assert.strictEqual(ids.length, 44); assert.deepStrictEqual(ids, EXPECTED); assert.strictEqual(new Set(ids).size, 44, 'no id is registered twice');
+      'favoritesStore', 'codeSources', 'batteryRuntime', 'conversationTools',
+      'jobCalculation', 'jobCalculationStore', 'jobChatContext'];
+    assert.strictEqual(EXPECTED.length, 47); assert.strictEqual(ids.length, 47); assert.deepStrictEqual(ids, EXPECTED); assert.strictEqual(new Set(ids).size, 47, 'no id is registered twice');
     assert.deepStrictEqual(require('../tools/build-calc.js').MODULES.map((m) => [m.id, m.file]), entries, 'the exported list is the list written in the file');
     // the original base indices are untouched: everything up to jobMeasurementStore keeps its position
     assert.strictEqual(ids[19], 'loadCalcServiceSizing'); assert.strictEqual(ids[20], 'loadCalcServiceRecord'); assert.strictEqual(ids[21], 'jobCard'); assert.strictEqual(ids[22], 'jobCardStore');
     assert.deepStrictEqual(ids.slice(23, 27), ['jobMeasurement', 'jobMeasurementStore', 'materialQuantity', 'jobMaterial'], 'stage 3: the shared unit module sits directly before its first user');
     assert.deepStrictEqual(entries.slice(38, 40), [['jobVoiceBatch', 'jobs/jobVoiceBatch.js'], ['jobConversationActions', 'jobs/jobConversationActions.js']], 'stage 5 job adapter directly after jobVoiceBatch');
     assert.deepStrictEqual(ids.slice(40, 42), ['favoritesStore', 'codeSources']); /* EC-AUDIT-FIX-1: two dependency-free modules */
-    assert.deepStrictEqual(entries.slice(42), [['batteryRuntime', 'calc/batteryRuntime.js'], ['conversationTools', 'calc/conversationTools.js']], 'stage 5 registry last, directly after batteryRuntime (CONVERTER-WH-1)');
+    assert.deepStrictEqual(entries.slice(42, 44), [['batteryRuntime', 'calc/batteryRuntime.js'], ['conversationTools', 'calc/conversationTools.js']], 'stage 5 registry directly after batteryRuntime (CONVERTER-WH-1), the last of the 44 earlier modules');
+    // EC-JOBS-WORKFLOW-1: exactly three entries follow the registry — these ids and files, in this order, and nothing after them
+    assert.deepStrictEqual(entries.slice(44), [['jobCalculation', 'jobs/jobCalculation.js'], ['jobCalculationStore', 'jobs/jobCalculationStore.js'], ['jobChatContext', 'jobs/jobChatContext.js']], 'the saved-calculation model, its store and the job context are the last three');
+    assert.ok(ids.indexOf('conversationTools') < 44, 'jobCalculation after the registry it requires');
+    for (const dep of ['jobCalculation', 'jobCard']) assert.ok(ids.indexOf(dep) >= 0 && ids.indexOf(dep) < 45, 'jobCalculationStore after ' + dep);
     // each stage 5 module follows every module it require()s (dependency lists read from the two sources)
     for (const dep of ['jobCard', 'jobCardStore', 'jobMeasurement', 'jobMeasurementStore']) assert.ok(ids.indexOf(dep) >= 0 && ids.indexOf(dep) < 39, 'jobConversationActions after ' + dep);
     for (const dep of ['tables', 'batteryRuntime', 'ampacity', 'voltageDrop', 'wireSizing', 'conduitFill', 'boxFill', 'motor', 'grounding', 'pullBox', 'loadCalcFacade', 'loadCalcServiceSizing']) assert.ok(ids.indexOf(dep) >= 0 && ids.indexOf(dep) < 43, 'conversationTools after ' + dep);

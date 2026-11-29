@@ -21,7 +21,7 @@ export function createAssistantProvider({request,prompt}={}){
   if(!A.isChecked(checked))throw err('ASSIST_REQUEST','Invalid assistant request. Nothing was sent.',400);
   const started=Date.now();
   const response=await request('/responses',{signal,json:{model:MODEL,store:false,background:false,service_tier:'default',reasoning:{effort:'low'},max_output_tokens:MAX_OUTPUT_TOKENS,
-   instructions:prompt+'\n'+checked.context,input:[...checked.history,{role:'user',content:checked.text}],tools:A.tools(SCHEMA),tool_choice:'required',parallel_tool_calls:false}});
+   instructions:prompt+'\n'+checked.context,input:[...(checked.jobContextText?[{role:'user',content:checked.jobContextText}]:[]),...checked.history,{role:'user',content:checked.text}],tools:A.tools(SCHEMA),tool_choice:'required',parallel_tool_calls:false}});
   const outcome=A.dispatch(checked,A.readCall(response),{prepareProposal});
   return{protocol:A.PROTOCOL,version:A.VERSION,baseRevision:checked.state.revision,
    base:{materialRevision:checked.state.revision,fingerprint:checked.baseFingerprint,contextToken:checked.contextToken},

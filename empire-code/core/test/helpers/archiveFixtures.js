@@ -45,7 +45,11 @@ function rig(data = fixture()) {
   }
   const storage = Object.fromEntries(data.manifest.results.filter(r => r.raw !== null).map(r => [Source.PREFIX + r.serviceResultId, r.raw])); let reads = 0;
   const localStorage = { getItem(k) { reads++; return Object.hasOwn(storage, k) ? storage[k] : null; }, setItem() { throw Error('Archive must not write'); } };
-  const indexedDB = { open(n, v) { if (!dbs[n]) throw Error('Unexpected database'); return dbs[n].indexedDB.open(n, v); } };
+  // EC-JOBS-WORKFLOW-1: the saved-calculation journal. Never created unless the fixture carries rows (an archive source
+  // then reads it as absent); kept outside `dbs`, so the four original databases and their snapshot are as before.
+  const calculations = makeIndexedDb(Source.CALCULATIONS_DB);
+  if (Array.isArray(data.manifest.calculations)) calculations.control.seed({ schema: { revisions: { keyPath: 'revisionId', indexes: { byJobId: { keyPath: 'jobId' }, byCalculationId: { keyPath: 'calculationId' } } } }, revisions: data.manifest.calculations });
+  const indexedDB = { open(n, v) { if (n === Source.CALCULATIONS_DB) return calculations.indexedDB.open(n, v); if (!dbs[n]) throw Error('Unexpected database'); return dbs[n].indexedDB.open(n, v); } };
   const options = { indexedDB, localStorage, crypto: F.crypto(500), now: () => TIME };
   return { dbs, storage, options, snapshot: () => Object.fromEntries(Object.entries(dbs).map(([n, d]) => [n, d.control.snapshot()])), reads: () => reads };
 }

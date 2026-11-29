@@ -12,6 +12,13 @@ const NEW2=['assistant-session.js','workspace/assistant-bridge.js'];
 const ALL20=['assistant-session.js','conversation-bank.js','draft-recovery.js','handoff-session.js','index.html','material-edit-host.js','style.css','sw.js','ui.js','workspace-host.js','workspace/assistant-bridge.js','workspace/handoff.js','workspace/host-core.css','workspace/host-core.js','workspace/icon-192.png','workspace/icon-512.png','workspace/icon.svg','workspace/manifest.json','workspace/material-edit.js','workspace/mobile.html'];
 const CHANGED13=['conversation-bank.js','draft-recovery.js','handoff-session.js','index.html','material-edit-host.js','style.css','sw.js','ui.js','workspace-host.js','workspace/handoff.js','workspace/host-core.js','workspace/material-edit.js','workspace/mobile.html'];
 const PROTECTED5=['workspace/host-core.css','workspace/icon-192.png','workspace/icon-512.png','workspace/icon.svg','workspace/manifest.json'];
+// EC-JOBS-WORKFLOW-1: the one protected file with an exact authorized successor. Hand-written like the lists above: both
+// digests, both lengths and the historical bytes themselves are stated here, not read back from the build script.
+const CSS='workspace/host-core.css',CSS_OLD='04fd91dcb47ee911ae8647509a079e78ce7d6ff2885b056ce921719a262d1b2c',CSS_OLD_BYTES=494,CSS_NEW='d14183cd3439185ed743a4b8e5eea81c32519d918f72d5daddc4a1cace64cf5e',CSS_NEW_BYTES=3654;
+const CSS_OLD_TEXT='/* Hosted same-origin core: parent owns the navigation and online conversation. */\n.bottom-nav{display:none!important}#ecCapture,.ec-preview-notice,.ec-demo-button,#ecTryUnclearBtn,#ecTryMaterialsBtn,#ecTryShoppingBtn,#ecToolsExplain{display:none!important}#jobWorkspaceRecords{padding-top:18px;padding-bottom:30px}#jobWorkspaceRecords .ec-work-header{margin-bottom:12px}.scroll-body{padding-bottom:28px!important}body{font-family:Inter,system-ui,sans-serif}#panel-chat{display:none!important}\n';
+const SUCCESSOR={path:CSS,baselineSha256:CSS_OLD,sha256:CSS_NEW,bytes:CSS_NEW_BYTES};
+// What a protected asset of this checkpoint must hash to: its historical pin or, for the stylesheet, the authorized successor.
+const PINNED=p=>p===CSS?CSS_NEW:BASELINE.get(p);
 const HOST_TAGS=['/workspace/handoff.js','/workspace/material-edit.js','/workspace/host-core.js','/workspace/assistant-bridge.js'].map(s=>'<script src="'+s+'"></script>');
 const JS_MIME='text/javascript; charset=utf-8';
 
@@ -41,18 +48,20 @@ test('whitelist: the 18 historical baseline paths plus exactly 2 added scripts =
  // the historical files: every baseline path is pinned identically in the release; the added scripts have no history at all
  for(const p of OLD18)assert.equal(RELEASE.get('app/'+p),BASELINE.get(p),p);
  for(const p of NEW2){assert.equal(BASELINE.has(p),false,p);assert.equal(RELEASE.has('app/'+p),false,p);assert.equal(B.CHANGED.includes(p),false,p);assert.equal(B.BASELINE_PATHS.includes(p),false,p);}
+ // one exact successor for one protected path, bound to its historical pin; the stylesheet stays protected and is not changeable
+ assert.deepEqual([...B.PROTECTED_SUCCESSORS],[SUCCESSOR]);assert.equal(Object.isFrozen(B.PROTECTED_SUCCESSORS),true);assert.equal(B.PROTECTED_SUCCESSORS.every(s=>Object.isFrozen(s)),true);assert.equal(PROTECTED5.includes(CSS),true);assert.equal(B.PROTECTED.includes(CSS),true);assert.equal(B.CHANGED.includes(CSS),false);assert.equal(BASELINE.get(CSS),CSS_OLD);assert.equal(RELEASE.get('app/'+CSS),CSS_OLD);assert.notEqual(CSS_NEW,CSS_OLD);
  for(const list of [B.BASELINE_PATHS,B.ADDED,B.ASSET_PATHS,B.CHANGED,B.PROTECTED,B.INDEX_REFS,B.WORKSPACE_HOST_WIRING,B.WORKSPACE_HOST_WIRING.scripts])assert.equal(Object.isFrozen(list),true);
- assert.equal(B.BUILD,'PRIVATE-PILOT-8');
+ assert.equal(B.BUILD,'PRIVATE-PILOT-9');
 });
 
-test('served map: root alias plus the 20 exact pathnames (21); protected assets pinned to the baseline; every source status is honest',t=>{
+test('served map: root alias plus the 20 exact pathnames (21); protected assets pinned to the baseline or to the one exact authorized successor; every source status is honest',t=>{
  const dir=fixture(t),r=B.compute({root:dir});
  assert.equal(r.served.size,21);
  assert.deepEqual([...r.served.keys()].sort(),['/',...ALL20.map(p=>'/'+p)].sort());
  assert.ok(r.served.get('/').bytes.equals(r.served.get('/index.html').bytes));
  assert.equal(r.served.get('/').sha256,r.served.get('/index.html').sha256);
  for(const [url,a] of r.served){assert.equal(B.sha256(a.bytes),a.sha256,url);assert.ok(a.mime,url);}
- for(const p of PROTECTED5)assert.equal(r.served.get('/'+p).sha256,BASELINE.get(p),p);
+ for(const p of PROTECTED5)assert.equal(r.served.get('/'+p).sha256,PINNED(p),p);
  for(const p of NEW2){assert.ok(r.served.get('/'+p).bytes.equals(fs.readFileSync(at(dir,p))),p);assert.equal(r.served.get('/'+p).mime,JS_MIME,p);}
  for(const url of r.served.keys())assert.ok(!/server|provider|prompt|contract|\.cjs|\.mjs|\.log|\.env|key/i.test(url),url);
  // the hash record: one row per asset, in whitelist order
@@ -64,13 +73,16 @@ test('served map: root alias plus the 20 exact pathnames (21); protected assets 
   if(NEW2.includes(s.path)){assert.equal(s.baselineSha256,null,s.path+' has no historical hash');assert.equal(s.status,'added',s.path);continue;}
   assert.equal(s.baselineSha256,BASELINE.get(s.path),s.path+' keeps its historical pin');
   assert.equal(s.status,s.sha256===BASELINE.get(s.path)?'baseline':'changed',s.path);
-  if(s.status==='changed')assert.ok(CHANGED13.includes(s.path),s.path+' differs from the baseline without being authorized');
-  if(PROTECTED5.includes(s.path))assert.equal(s.status,'baseline',s.path);
+  if(s.status==='changed')assert.ok(CHANGED13.includes(s.path)||(s.path===CSS&&s.sha256===CSS_NEW&&s.bytes===CSS_NEW_BYTES),s.path+' differs from the baseline without being authorized');
+  if(PROTECTED5.includes(s.path)){assert.equal(s.sha256,PINNED(s.path),s.path);assert.equal(s.status,s.path===CSS?'changed':'baseline',s.path);}
  }
+ // the one protected file at its authorized successor: its own bytes and digest, its historical pin, and it is not called the baseline
+ assert.deepEqual(r.manifest.sources.find(s=>s.path===CSS),{path:CSS,bytes:CSS_NEW_BYTES,sha256:CSS_NEW,baselineSha256:CSS_OLD,status:'changed'});
+ assert.deepEqual(r.manifest.sources.filter(s=>s.status==='changed'&&!CHANGED13.includes(s.path)).map(s=>s.path),[CSS]);assert.deepEqual(r.manifest.protectedSuccessorsAllowed,[SUCCESSOR]);
  assert.deepEqual(r.manifest.sources.filter(s=>s.status==='added').map(s=>s.path),NEW2);
  assert.deepEqual(r.manifest.changedAllowed,CHANGED13);assert.deepEqual(r.manifest.addedAssets,NEW2);
  assert.equal(r.manifest.baselineFileSha256,B.sha256(fs.readFileSync(path.join(ROOT,'input/BROWSER-BASELINE.json'))));
- assert.equal(r.manifest.served.length,21);assert.equal(r.manifest.build,'PRIVATE-PILOT-8');
+ assert.equal(r.manifest.served.length,21);assert.equal(r.manifest.build,'PRIVATE-PILOT-9');
 });
 
 test('shell manifest excludes generated worker bytes; pin covers manifest AND raw template; no hash recursion; both added scripts are offline entries',t=>{
@@ -121,6 +133,72 @@ test('refuses a modified protected asset: each of the 5, exactly, and nothing is
  assert.throws(()=>B.compute({root:d}),exactly('protected asset modified: workspace/icon.svg'));
 });
 
+test('workspace/host-core.css: exactly two byte sequences pass, the historical baseline and the one authorized successor; every other byte, path or pin is refused, and nothing is written',t=>{
+ const OLD_BYTES=Buffer.from(CSS_OLD_TEXT,'utf8'),MODIFIED='protected asset modified: '+CSS;
+ assert.equal(OLD_BYTES.length,CSS_OLD_BYTES);assert.equal(B.sha256(OLD_BYTES),CSS_OLD,'the hand-written historical sheet is the pinned one');
+ assert.equal(BASELINE.get(CSS),CSS_OLD);assert.equal(RELEASE.get('app/'+CSS),CSS_OLD);assert.notEqual(CSS_NEW,CSS_OLD);
+ // the checkpoint ships the authorized successor: accepted, and reported as its own bytes beside the untouched historical pin
+ const dir=fixture(t),NEW_BYTES=fs.readFileSync(at(dir,CSS)),a=B.compute({root:dir});
+ assert.equal(NEW_BYTES.length,CSS_NEW_BYTES);assert.equal(B.sha256(NEW_BYTES),CSS_NEW,'the checkpoint stylesheet is the authorized successor');
+ assert.deepEqual(a.manifest.sources.find(s=>s.path===CSS),{path:CSS,bytes:CSS_NEW_BYTES,sha256:CSS_NEW,baselineSha256:CSS_OLD,status:'changed'});
+ assert.ok(a.served.get('/'+CSS).bytes.equals(NEW_BYTES));assert.equal(a.served.get('/'+CSS).sha256,CSS_NEW);assert.equal(a.shell.find(e=>e.url==='/'+CSS).sha256,CSS_NEW);
+ // the historical bytes are still accepted, as the baseline they are; the two trees have different cache identities
+ const old=fixture(t);fs.writeFileSync(at(old,CSS),OLD_BYTES);
+ const b=B.compute({root:old});
+ assert.deepEqual(b.manifest.sources.find(s=>s.path===CSS),{path:CSS,bytes:CSS_OLD_BYTES,sha256:CSS_OLD,baselineSha256:CSS_OLD,status:'baseline'});
+ assert.ok(b.served.get('/'+CSS).bytes.equals(OLD_BYTES));assert.equal(b.served.get('/'+CSS).sha256,CSS_OLD);assert.equal(b.shell.find(e=>e.url==='/'+CSS).sha256,CSS_OLD);
+ assert.notEqual(b.pin,a.pin);assert.notEqual(b.cacheName,a.cacheName);
+ // the authorization is a constant of the build, not a state: both trees record the same single entry and the same 13 changeable paths
+ for(const r of [a,b]){assert.deepEqual(r.manifest.protectedSuccessorsAllowed,[SUCCESSOR]);assert.deepEqual(r.manifest.changedAllowed,CHANGED13);assert.equal(r.manifest.changedAllowed.includes(CSS),false);}
+ // any other bytes in that file are refused exactly as before, by compute and by build, and nothing is written
+ const flipped=Buffer.from(NEW_BYTES);flipped[flipped.length-2]^=1;
+ for(const [label,bytes] of [
+  ['successor + one byte',Buffer.concat([NEW_BYTES,Buffer.from(' ')])],
+  ['successor, one bit flipped, same length',flipped],
+  ['successor truncated',NEW_BYTES.subarray(0,NEW_BYTES.length-1)],
+  ['successor with CRLF line ends',Buffer.from(NEW_BYTES.toString('latin1').replace(/\n/g,'\r\n'),'latin1')],
+  ['baseline + one byte',Buffer.concat([OLD_BYTES,Buffer.from(' ')])],
+  ['baseline followed by another rule',Buffer.concat([OLD_BYTES,Buffer.from('body{display:none}\n')])],
+  ['unrelated stylesheet',Buffer.from('body{display:none}\n')],
+  ['unrelated bytes of the authorized length',Buffer.alloc(CSS_NEW_BYTES,0x20)],
+  ['empty',Buffer.alloc(0)]
+ ]){
+  assert.notEqual(B.sha256(bytes),CSS_NEW,label);assert.notEqual(B.sha256(bytes),CSS_OLD,label);
+  const d=fixture(t);fs.writeFileSync(at(d,CSS),bytes);
+  assert.throws(()=>B.compute({root:d}),exactly(MODIFIED),label);
+  assert.throws(()=>B.build({root:d}),exactly(MODIFIED),label);
+  nothingWritten(d,label);
+ }
+ // absent or symlinked, the path is refused like any other asset
+ const gone=fixture(t);fs.rmSync(at(gone,CSS));
+ assert.throws(()=>B.build({root:gone}),exactly('missing asset: '+CSS));nothingWritten(gone,'missing');
+ const linked=fixture(t),real=path.join(linked,'host-core-copy.css');fs.renameSync(at(linked,CSS),real);fs.symlinkSync(real,at(linked,CSS));
+ assert.throws(()=>B.build({root:linked}),exactly('symlink refused: '+CSS));nothingWritten(linked,'symlink');
+ // the successor is bound to its path: the same bytes do not pass as any other protected asset
+ for(const p of PROTECTED5.filter(x=>x!==CSS)){
+  const d=fixture(t);fs.writeFileSync(at(d,p),NEW_BYTES);
+  assert.throws(()=>B.build({root:d}),exactly('protected asset modified: '+p),p);nothingWritten(d,p);
+ }
+ // and to the untouched historical pin: a rewritten pin, alone or consistently in both historical files, is refused for either stylesheet
+ const row=(list,p)=>{const r=list.find(x=>x[0]===p);assert.ok(r,p);return r;};
+ const repin=(d,files,sha)=>{
+  for(const [file,key,list] of [['BROWSER-BASELINE.json',CSS,j=>j],['RELEASE.json','app/'+CSS,j=>j.pairs]]){
+   if(!files.includes(file))continue;
+   const f=path.join(d,'input',file),json=JSON.parse(fs.readFileSync(f,'utf8'));row(list(json),key)[1]=sha;fs.writeFileSync(f,JSON.stringify(json,null,2)+'\n');
+  }
+ };
+ const BOTH=['BROWSER-BASELINE.json','RELEASE.json'],UNBOUND='protected successor does not match the historical pin: '+CSS,DISAGREE='baseline and release pins disagree: '+CSS;
+ for(const [label,files,sha,message] of [
+  ['both pins moved to the successor (the successor passed off as the baseline)',BOTH,CSS_NEW,UNBOUND],
+  ['both pins moved to an invented hash',BOTH,'f'.repeat(64),UNBOUND],
+  ['baseline pin alone moved to the successor',['BROWSER-BASELINE.json'],CSS_NEW,DISAGREE],
+  ['release pin alone moved to the successor',['RELEASE.json'],CSS_NEW,DISAGREE]
+ ])for(const bytes of [NEW_BYTES,OLD_BYTES]){
+  const d=fixture(t);fs.writeFileSync(at(d,CSS),bytes);repin(d,files,sha);
+  assert.throws(()=>B.build({root:d}),exactly(message),label);nothingWritten(d,label);
+ }
+});
+
 test('each of the 13 authorized originals may change: reported as changed with its historical pin, and it moves the cache identity',t=>{
  const dir=fixture(t);let last=B.compute({root:dir});
  for(const p of CHANGED13){
@@ -132,7 +210,7 @@ test('each of the 13 authorized originals may change: reported as changed with i
   assert.notEqual(r.pin,last.pin,p);assert.notEqual(r.cacheName,last.cacheName,p);last=r;
  }
  // the five protected rows never moved while the thirteen changed
- for(const p of PROTECTED5)assert.equal(last.manifest.sources.find(s=>s.path===p).status,'baseline',p);
+ for(const p of PROTECTED5){const row=last.manifest.sources.find(s=>s.path===p);assert.equal(row.sha256,PINNED(p),p);assert.equal(row.status,p===CSS?'changed':'baseline',p);}
 });
 
 test('workspace/mobile.html must keep its host wiring: stylesheet, /sw.js, and the four trailing host scripts exactly once, in order, bridge last',t=>{
@@ -200,7 +278,7 @@ test('index.html must load /assistant-session.js exactly once and before /conver
   ['bridge in the main page',html.replace('</head>','<script src="/workspace/assistant-bridge.js" defer></script></head>'),/index\.html must not load a workspace-frame script: \/workspace\/assistant-bridge\.js/],
   ['unknown script',html.replace('</body>','<script src="/other.js"></script></body>'),/unknown path: \/other\.js/],
   ['a stale build label beside the current one',html.replace('</body>','<p>PRIVATE-PILOT-4</p></body>'),/index\.html carries a stale build label: PRIVATE-PILOT-4/],
-  ['no current build label',html.split('PRIVATE-PILOT-8').join('PRIVATE-PILOT-4'),/index\.html does not carry the build label/]
+  ['no current build label',html.split('PRIVATE-PILOT-9').join('PRIVATE-PILOT-4'),/index\.html does not carry the build label/]
  ]){
   assert.notEqual(broken,html,label+': the mutation did not apply');
   const d=fixture(t);fs.writeFileSync(at(d,'index.html'),broken);
@@ -331,10 +409,10 @@ test('writes the generated modules and the manifest outside the served assets; b
  for(const f of INPUTS)assert.ok(fs.readFileSync(path.join(dir,'input',f)).equals(fs.readFileSync(path.join(ROOT,'input',f))),'the build never writes input/'+f);
  for(const rel of Object.values(B.OUT))assert.ok(!rel.startsWith('candidate/browser/'),rel);
  const assetsText=fs.readFileSync(path.join(dir,B.OUT.assets),'utf8'),promptText=fs.readFileSync(path.join(dir,B.OUT.prompt),'utf8');
- assert.match(assetsText,/^export const BUILD="PRIVATE-PILOT-8";$/m);assert.match(assetsText,/^export const ASSETS=\{$/m);
- assert.ok(assetsText.startsWith('// GENERATED by candidate/build.cjs (PRIVATE-PILOT-8). Do not edit.\n'));
+ assert.match(assetsText,/^export const BUILD="PRIVATE-PILOT-9";$/m);assert.match(assetsText,/^export const ASSETS=\{$/m);
+ assert.ok(assetsText.startsWith('// GENERATED by candidate/build.cjs (PRIVATE-PILOT-9). Do not edit.\n'));
  const mod=evaluate(assetsText);
- assert.equal(mod.BUILD,'PRIVATE-PILOT-8');
+ assert.equal(mod.BUILD,'PRIVATE-PILOT-9');
  assert.equal(Object.keys(mod.ASSETS).length,21);
  assert.deepEqual(Object.keys(mod.ASSETS).sort(),['/',...ALL20.map(p=>'/'+p)].sort());
  assert.deepEqual(Object.keys(mod.ASSETS).sort(),[...r.served.keys()].sort());
@@ -355,10 +433,12 @@ test('writes the generated modules and the manifest outside the served assets; b
  }
  assert.equal(evaluate(promptText).PROMPT,fs.readFileSync(path.join(dir,'input/online-prompt.txt'),'utf8'));
  const manifest=JSON.parse(fs.readFileSync(path.join(dir,B.OUT.manifest),'utf8'));
- assert.equal(manifest.build,'PRIVATE-PILOT-8');assert.equal(manifest.shellPin,r.pin);
+ assert.equal(manifest.build,'PRIVATE-PILOT-9');assert.equal(manifest.shellPin,r.pin);
  assert.equal(manifest.sources.length,20);assert.equal(manifest.served.length,21);assert.equal(manifest.shell.length,20);
  assert.deepEqual(manifest.sources.filter(s=>s.status==='added').map(s=>[s.path,s.baselineSha256]),NEW2.map(p=>[p,null]));
  assert.deepEqual(manifest.sources.filter(s=>s.baselineSha256!==null).map(s=>s.path),OLD18);
+ // the written record tells the truth about the authorized stylesheet: served bytes and digest are the successor's, the pin is the historical one
+ assert.deepEqual(manifest.sources.find(s=>s.path===CSS),{path:CSS,bytes:CSS_NEW_BYTES,sha256:CSS_NEW,baselineSha256:CSS_OLD,status:'changed'});assert.deepEqual(manifest.protectedSuccessorsAllowed,[SUCCESSOR]);assert.deepEqual(manifest.served.find(e=>e.url==='/'+CSS),{url:'/'+CSS,bytes:CSS_NEW_BYTES,mime:'text/css; charset=utf-8',sha256:CSS_NEW});assert.equal(B.sha256(Buffer.from(mod.ASSETS['/'+CSS].base64,'base64')),CSS_NEW);
  assert.equal(manifest.outputs.find(o=>o.path===B.OUT.assets).sha256,B.sha256(Buffer.from(assetsText,'utf8')));
  assert.equal(manifest.outputs.find(o=>o.path===B.OUT.prompt).sha256,B.sha256(Buffer.from(promptText,'utf8')));
  assert.ok(!Object.keys(mod.ASSETS).some(k=>k.includes('generated')||k.includes('manifest.generated')));

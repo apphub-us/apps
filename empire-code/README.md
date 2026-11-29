@@ -3,8 +3,19 @@
 Source of the Empire Code PRIVATE-PILOT-5 release: a browser app served by a
 Cloudflare Worker, with the local build and tests that produce and check it.
 
-**Working build in this tree: PRIVATE-PILOT-8** (local runtime
-LOCAL-WORKSPACE-8). It is PRIVATE-PILOT-7 with an English interface (Chat /
+**Working build in this tree: PRIVATE-PILOT-9** (local runtime
+LOCAL-WORKSPACE-9). It is PRIVATE-PILOT-8 plus the Jobs workflow of
+EC-JOBS-WORKFLOW-1 ([`docs/jobs-workflow-1.md`](docs/jobs-workflow-1.md)): a
+calculator result from Chat or Tools can be saved to an existing job as an
+immutable versioned snapshot and reopened with its exact inputs; a chat with a
+selected job sends a bounded, previewed job context; and the Jobs first screen
+summarizes current work with a Continue job action. Calculators, electrical
+rules, the provider, its credentials and access rules are unchanged, and
+existing stored data is neither migrated nor rewritten. This README claims no
+tag, release, deployment or test result of PRIVATE-PILOT-9; `RELEASE.json`
+records what was accepted.
+
+PRIVATE-PILOT-8 is PRIVATE-PILOT-7 with an English interface (Chat /
 Jobs / Tools / Code; Polish, English and mixed input are still understood and
 saved data is not rewritten) and a New chat action that always answers a press
 visibly. PRIVATE-PILOT-7 is PRIVATE-PILOT-5 with two visual changes. The earlier
@@ -16,7 +27,7 @@ and code references; `docs/typography.md` describes them. Calculators, stored
 data, the provider path and access rules are not changed by either. This README
 claims no tag, release or deployment of PRIVATE-PILOT-8; `RELEASE.json` records
 what was accepted. Everything below describes the PRIVATE-PILOT-5 release that
-PRIVATE-PILOT-8 is built on.
+PRIVATE-PILOT-8 and PRIVATE-PILOT-9 are built on.
 
 - Stable address: <https://empirecode.app/current/> (a plain redirect page)
 - Direct app address: <https://empire-code-private-pilot.szczepan-msg.workers.dev/>

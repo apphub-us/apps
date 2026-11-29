@@ -39,7 +39,7 @@ async function hostRefresh(){
  }catch(e){if(generation!==hostGeneration)return;hostListed=true;hostMessage(e.message);}
  // The tools frame has answered (frame load, its ready message, or a return to the conversation): the import button and the
  // analysis choice are drawn again from what its form bridge reports NOW. Render only: nothing is captured, imported, sent or stored.
- assistRender();hostRender();
+ assistRender();hostRender();jobContextRefresh();
 }
 
 // --- Job and conversation selectors ---------------------------------------------------------------
@@ -220,7 +220,7 @@ async function hostCommit(){
    if(!r.ok)throw Error(r.problems.join(' ')+' The save stays marked for checking/resuming.');
    materialCommitted=true;hostPersist(JHSession.done(workspaceMeta));hostSelected.clear();hostAcks.clear();hostMessage('Saved '+r.completed.length+' items to the job “'+p.input.job.revision.title+'”. The draft and chat history are kept.');
   });
- }catch(e){hostMessage((materialCommitted?'The materials were saved, but the local confirmation was not stored. Resume the same batch without duplicating. ':'')+e.message);}finally{handoffBusy=false;controls();hostRender();}
+ }catch(e){hostMessage((materialCommitted?'The materials were saved, but the local confirmation was not stored. Resume the same batch without duplicating. ':'')+e.message);}finally{handoffBusy=false;controls();hostRender();jobContextRefresh();}
 }
 async function hostNavigate(view){
  if(handoffBusy||busy||audioBusy||recording){hostMessage('Finish the current operation before changing the view.');return false;}
@@ -247,7 +247,7 @@ $('job-target').onchange=async()=>{
   if(outcome==='existing')hostMessage('Opened the latest chat '+name+' together with its unsent text. The previous chat stays saved.');
   if(outcome==='created')hostMessage('New, empty chat '+name+'. The previous chat stays saved with its job.');
  }catch(e){hostMessage(e.message);limitHelp(e);}
- finally{controls();}
+ finally{controls();jobContextRefresh();}
 };
 // Older conversations of the selected job.
 $('conversation-select').onchange=async()=>{
@@ -259,7 +259,7 @@ $('conversation-select').onchange=async()=>{
    hostMessage('Opened the selected chat of this job. The other chats stay saved.');
   }
  }catch(e){hostMessage(e.message);}
- finally{controls();}
+ finally{controls();jobContextRefresh();}
 };
 async function hostAssign(){
  const target=hostAssignTarget,job=hostJob(target);
@@ -269,7 +269,9 @@ async function hostAssign(){
    if(!hostCanEdit()||workspaceMeta?.targetJobId||target!==hostAssignTarget)throw Error('The draft or the job selection changed. Nothing was assigned.');
    hostSameStorage();
    const base=workspaceMeta||JHSession.bind(null,state,crypto,new Date().toISOString());
-   hostPersist(JHSession.target(base,target));hostAssignTarget='';
+   // The chat has a job from here on (review finding N1): the “no job” disclosure is withdrawn in this same step and the data
+   // of the assigned job is read for the preview, before any Send. A refused assignment threw above and asks for nothing.
+   hostPersist(JHSession.target(base,target));hostAssignTarget='';jobContextRefresh();
   });
   hostMessage('Assigned this draft to the job “'+job.revision.title+'”. The chat, items and unsent text are unchanged; no material has been saved yet.');
  }catch(e){hostMessage(e.message);limitHelp(e);}
@@ -297,6 +299,29 @@ $('job-new-form').onsubmit=async e=>{
  }catch(err){await hostRefresh();hostMessage(err.message);}
  finally{handoffBusy=false;controls();}
 };
+// --- Continue job (EC-JOBS-WORKFLOW-1) -----------------------------------------------------------------------
+// Called by the Jobs overview of the same-origin tools frame (“Continue job”). It is the job selector's own path, nothing more:
+// under the conversation lock hostOpenJob opens the job's latest chat with its unsent text ('existing'), keeps the open one
+// ('same': nothing is read, written or created) or starts the job's first empty chat ('created', once — later presses find it).
+// Then the Chat view is shown. Nothing is sent and no context is read from another job. → {ok,message}
+var hostContinueBusy=false;
+async function hostContinueJob(jobId){
+ if(hostContinueBusy)return {ok:false,message:'The chat of this job is already being opened.'};
+ if(typeof jobId!=='string'||!/^job1_[0-9a-f]{32}$/.test(jobId))return {ok:false,message:'Unknown job. Nothing was changed.'};
+ hostContinueBusy=true;
+ try{
+  if(!hostCanEdit())throw Error('Finish the current operation in Chat first. The chat of this job was not opened.');
+  if(!hostJob(jobId)){await hostRefresh();if(!hostJob(jobId))throw Error('This job is unavailable right now. The current chat stays open.');}
+  let outcome='same';
+  await hostExclusive(()=>{outcome=hostOpenJob(jobId);if(outcome!=='same'){hostSelected.clear();hostAcks.clear();}render();});
+  if(!await hostNavigate('talk'))throw Error('The chat of this job is selected, but the Chat view could not be shown. Open the Chat tab.');
+  const name='“'+hostJob(jobId).revision.title+'”';
+  const message=outcome==='created'?'Continue job '+name+': started its first chat. Nothing was sent.':outcome==='existing'?'Continue job '+name+': opened its latest chat together with its unsent text. Nothing was sent.':'Continue job '+name+': its chat is already open. Nothing was changed or sent.';
+  hostMessage(message);if(typeof composerFocus==='function')composerFocus();
+  return {ok:true,message};
+ }catch(e){const message=e&&e.message||'The chat of this job could not be opened.';hostMessage(message);limitHelp(e);return {ok:false,message};}
+ finally{hostContinueBusy=false;controls();jobContextRefresh();}
+}
 window.addEventListener('message',e=>{if(e.origin!==location.origin||e.source!==$('core-frame').contentWindow||e.data?.type!=='empire-workspace-ready')return;hostRefresh();});
 $('core-frame').addEventListener('load',()=>{try{if(hostApi().ready)hostRefresh();}catch(e){hostMessage('The local tools could not be loaded. The draft is kept.');}});
 
@@ -369,7 +394,7 @@ function hostActionField(key,value,o){
   el=node('select');
   for(const [v,t] of o.options){const op=node('option',t);op.value=v;el.append(op);}
   // A value outside the list is shown as it is, never replaced: the job model refuses it at review and the user chooses.
-  if(!o.options.some(x=>x[0]===value)){const op=node('option',(value||'—')+' (do wyboru)');op.value=value;el.append(op);}
+  if(!o.options.some(x=>x[0]===value)){const op=node('option',(value||'—')+' (not in the list — choose one)');op.value=value;el.append(op);}
  }else{el=node(o.area?'textarea':'input');if(!o.area)el.type=o.type||'text';if(o.max)el.maxLength=o.max;}
  el.id=id;el.value=value;el.disabled=!!o.off;
  el.oninput=el.onchange=()=>{if(el.value===o.get())return;o.set(el.value);hostActionEdited(!!o.redraw);};
@@ -503,7 +528,7 @@ async function hostActionCommit(){
   const name=hostJobName(plan.job.jobId);
   const finish=(receipt,reconciled)=>{
    written=true;hostAssistPersist(ASession.done(assistantMeta,receipt));hostActionReview=null;assistEpoch++;
-   hostActionSay('Saved '+(plan.action==='note'?'a note in the job notes ':'a measurement in the job ')+name+(reconciled?' — this entry was already in the job history, nothing was added a second time':'')+'. Corrections to saved data are made in the Jobs tab.');
+   hostActionSay('Saved '+(plan.action==='note'?'a note in the job notes ':'a measurement in the job ')+name+(reconciled?' — this entry was already in the job history, nothing was added a second time':'')+'. Corrections to saved data are made in the Jobs tab.');jobContextRefresh();
   };
   hostActionChecked='';
   const r=copy(await hostApi().commitAction(plan,input,{accepted:true,planId:plan.id},async()=>hostActionMarker(plan.id)));

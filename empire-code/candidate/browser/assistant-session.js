@@ -190,7 +190,11 @@
  // The closed request body of POST /api/assist. o: {requestId,text,state,lang,contextToken,toolDraft,form,job,clock}.
  function request(o){
   const draft=o.toolDraft||null,form=o.form||null,job=o.job||null;
-  return {protocol:PROTOCOL,version:1,requestId:o.requestId,text:o.text,state:o.state,assistant:{lang:o.lang,contextToken:o.contextToken,baseFingerprint:baseFingerprint(o.state.revision,draft,form,job),toolDraft:draft,form,job,clock:o.clock||null}};
+  const assistant={lang:o.lang,contextToken:o.contextToken,baseFingerprint:baseFingerprint(o.state.revision,draft,form,job),toolDraft:draft,form,job,clock:o.clock||null};
+  // EC-JOBS-WORKFLOW-1: the bounded context of the selected job is an OPTIONAL member. It exists only together with a job and
+  // only when the caller holds a context built for exactly that job revision; otherwise the body is the earlier body, unchanged.
+  if(job&&o.jobContext)assistant.jobContext=o.jobContext;
+  return {protocol:PROTOCOL,version:1,requestId:o.requestId,text:o.text,state:o.state,assistant};
  }
  const STALE='Outdated proposal. The draft was not changed.';
  const refuse=why=>{throw Object.assign(Error(STALE),{code:'ASSIST_RESPONSE',detail:why});};

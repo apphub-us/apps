@@ -38,8 +38,8 @@ function assertAiOff(p){
 }
 
 test('page: build label, truthful pilot wording, re-login link, original asset references',()=>{
- assert.match(INDEX,/<title>Empire Code — PRIVATE-PILOT-8<\/title>/);assert.match(INDEX,/<span class="build">PRIVATE-PILOT-8<\/span>/);
- assert.ok(INDEX.includes('Private pilot PRIVATE-PILOT-8.'),'the help text names the current release');assert.ok(!INDEX.includes('PRIVATE-PILOT-4'),'no stale release label');assert.ok(!INDEX.includes('PRIVATE-PILOT-5'),'no label of the previous release');assert.ok(!INDEX.includes('PRIVATE-PILOT-'+'6'),'no label of the build before this one');
+ assert.match(INDEX,/<title>Empire Code — PRIVATE-PILOT-9<\/title>/);assert.match(INDEX,/<span class="build">PRIVATE-PILOT-9<\/span>/);
+ assert.ok(INDEX.includes('Private pilot PRIVATE-PILOT-9.'),'the help text names the current release');assert.ok(!INDEX.includes('PRIVATE-PILOT-4'),'no stale release label');assert.ok(!INDEX.includes('PRIVATE-PILOT-5'),'no label of the previous release');assert.ok(!INDEX.includes('PRIVATE-PILOT-'+'6'),'no label of the build before this one');
  assert.match(INDEX,/<a id="relogin" href="\/_auth" target="_self" hidden>Sign in again<\/a>/);
  assert.ok(!/działa na Macu|runs on (the|this|a) Mac|127\.0\.0\.1|localhost|WORKSPACE-4/.test(INDEX));
  for(const s of ['work without internet and without signing in again','is not imported, copied or overwritten automatically','AI is shown as unavailable','is not an acceptance test on a physical iPhone','This stage is not a verified AI Chat about code requirements'])assert.ok(INDEX.includes(s),s);

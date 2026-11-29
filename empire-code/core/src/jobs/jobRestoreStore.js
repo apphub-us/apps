@@ -80,7 +80,14 @@ function photoCapacity(tx, ctx, incoming, done) {
   });
 }
 const DB = 'empire_code_restore_operations', OP = 'operations', VERSION = 1;
-const ORDER = ['empire_code_measurements', 'empire_code_materials', 'empire_code_photos', 'empire_code_jobs'];
+// EC-JOBS-WORKFLOW-1: the saved-calculation journal is written like the other children (before the job head) but only
+// for an archive that carries its rows; a restore without them neither opens nor creates that database.
+const CALC = 'empire_code_calculations';
+const BASE = ['empire_code_measurements', 'empire_code_materials', 'empire_code_photos', 'empire_code_jobs'];
+const ORDER = ['empire_code_measurements', 'empire_code_materials', 'empire_code_photos', CALC, 'empire_code_jobs'];
+/** The databases one set of rows touches, children first. `rows` is plan.records or the rows of a journal record
+ * (a record written before this journal existed has no calculation member and is handled exactly as before). */
+const orderFor = rows => ORDER.filter(name => name !== CALC || !!(rows && rows[name]));
 const KEY = { jobs: 'jobId', jobRevisions: 'revisionId', revisions: 'revisionId', assets: 'photoId' };
 function code(error) { const n = error && error.name; return n === 'QuotaExceededError' ? 'QUOTA' : n === 'ConstraintError' ? 'CONFLICT' : n === 'VersionError' ? 'UNSUPPORTED' : n === 'AbortError' ? 'ABORTED' : 'UNAVAILABLE'; }
 function snapshot(plan) {
@@ -147,10 +154,10 @@ function createRestoreStore(indexedDB, localStorage, options = {}) {
       } catch (_) { if (tx) abort(fail('UNAVAILABLE', 'Cannot start transaction.')); else resolve(fail('UNAVAILABLE', 'Cannot start transaction.')); }
     });
   }
-  async function openedAll() {
+  async function openedAll(names) {
     const dbs = {};
-    for (const name of [...ORDER, DB]) {
-      const schema = name === DB ? { operations: ['jobId', []] } : Source.SCHEMAS[name];
+    for (const name of [...names, DB]) {
+      const schema = name === DB ? { operations: ['jobId', []] } : Source.SCHEMAS[name] || Source.OPTIONAL_SCHEMAS[name];
       const r = await open(name, schema, true);
       if (!r.ok) { Object.values(dbs).forEach(d => d.close()); return r; }
       dbs[name] = r.db;
@@ -188,7 +195,7 @@ function createRestoreStore(indexedDB, localStorage, options = {}) {
         continue;
       }
       for (const [s, entries] of Object.entries(stores)) {
-        const max = name === 'empire_code_jobs' ? s === 'jobs' ? 500 : 500000 : 50000;
+        const max = name === 'empire_code_jobs' ? s === 'jobs' ? 500 : 500000 : name === CALC ? 20000 : 50000;
         const count = await transact(dbs[name], [s], 'readonly', (tx,ctx) => ctx.request(tx.objectStore(s).count(), n => ctx.done(n)));
         if (!count.ok) return count;
         if (count.value + entries.length > max) return fail('LIMIT', 'The target browser store lacks supported capacity: ' + name + '/' + s + '.');
@@ -237,7 +244,7 @@ function createRestoreStore(indexedDB, localStorage, options = {}) {
     });
   }
   async function rollback(dbs, record) {
-    for (const name of ORDER.slice().reverse()) { const r = await removeRows(dbs[name], record.rows[name]); if (!r.ok) return r; }
+    for (const name of orderFor(record.rows).reverse()) { const r = await removeRows(dbs[name], record.rows[name]); if (!r.ok) return r; }
     for (const e of record.results) {
       try { const old = localStorage.getItem(e.key); if (old !== null && old !== e.raw) return fail('CLEANUP_BLOCKED', 'A staged result changed; refusing to remove it.'); if (old === e.raw) localStorage.removeItem(e.key); }
       catch (_) { return fail('CLEANUP_BLOCKED', 'Cannot remove staged result safely.'); }
@@ -254,9 +261,11 @@ function createRestoreStore(indexedDB, localStorage, options = {}) {
     if (!options.locks || typeof options.locks.request !== 'function') return fail('LOCK_UNAVAILABLE', 'A cross-tab restore lock is required for safe recovery.');
     return options.locks.request('empire-code-restore-v1', { mode:'exclusive', ifAvailable:true }, async lock => {
     if (!lock) return fail('BUSY', 'Another restoration or recovery is in progress.');
-    const o = await openedAll(); if (!o.ok) return o;
+    const o = await openedAll(BASE); if (!o.ok) return o;
     try {
       const p = await pendingIn(o.dbs[DB]); if (!p.ok) return p;
+      // An interrupted restore that staged calculation rows needs their database for the verified cleanup.
+      if (p.rows.some(r => r && r.rows && r.rows[CALC])) { const extra = await open(CALC, Source.OPTIONAL_SCHEMAS[CALC], true); if (!extra.ok) return extra; o.dbs[CALC] = extra.db; }
       for (const record of p.rows) {
         if (record.state === 'committed') {
           const cleared = await transact(o.dbs[DB],[OP],'readwrite',(tx,c)=>{c.request(tx.objectStore(OP).delete(record.jobId),()=>{});c.done(true);});
@@ -282,7 +291,7 @@ function createRestoreStore(indexedDB, localStorage, options = {}) {
     if (!options.locks || typeof options.locks.request !== 'function') return fail('LOCK_UNAVAILABLE', 'This browser does not provide a cross-tab restore lock. No live records were written.');
     return options.locks.request('empire-code-restore-v1', { mode:'exclusive', ifAvailable:true }, async lock => {
       if (!lock) return fail('BUSY', 'Another restoration is in progress.');
-      const opened = await openedAll(); if (!opened.ok) return opened;
+      const names = orderFor(plan.records), opened = await openedAll(names); if (!opened.ok) return opened;
       const dbs = opened.dbs;
       try {
         const p = await pendingIn(dbs[DB]); if (!p.ok) return p;
@@ -297,7 +306,7 @@ function createRestoreStore(indexedDB, localStorage, options = {}) {
             if (localStorage.getItem(e.key) !== null) { failure = fail('EXISTS', 'Saved-result ID became occupied during restore.'); break; }
             localStorage.setItem(e.key, e.raw);
           }
-          if (!failure) for (const name of ORDER) {
+          if (!failure) for (const name of names) {
             const result = await addRows(dbs[name], plan.records[name], name === PHOTO_DB && !addsNoPhotoData(incoming) ? incoming : null);
             if (!result.ok) { failure = result; break; }
             if (typeof options.step === 'function') await options.step(name);

@@ -267,7 +267,61 @@ test('the hook is a redraw in the two existing handlers: no new listener, timer 
  assert.equal(count(/addEventListener\('message'/g),1,'one window message listener');assert.equal(count(/\$\('core-frame'\)\.addEventListener\('load'/g),1,'one frame load listener');
  assert.equal(count(/setInterval\(/g),0,'no polling');
  assert.equal(count(/\bassistRender\(\)/g),2,'the redraw is requested in exactly two places');
- assert.match(host,/async function hostRefresh\(\)\{[\s\S]*?assistRender\(\);hostRender\(\);\n\}/,'after the tools frame answered (hostRefresh)');
+ // EC-JOBS-WORKFLOW-1 added ONE call to the end of hostRefresh: the job-context preview is redrawn after the two existing
+ // redraws. The tail of the function is pinned in full, so nothing else can sit between or after the three calls.
+ assert.match(host,/async function hostRefresh\(\)\{[\s\S]*?\n assistRender\(\);hostRender\(\);jobContextRefresh\(\);\n\}/,'after the tools frame answered (hostRefresh): the two redraws, then the job-context preview, and nothing else');
  assert.match(host,/if\(view==='talk'\)\{assistRender\(\);await hostRefresh\(\);\}return true;/,'and on the return to the conversation (hostNavigate)');
  assert.ok(!/\bassistUseForm\b|\.capture\(/.test(host),'the host never imports or captures a form by itself');
+ // EC-JOBS-WORKFLOW-1 requested the preview refresh in four places of the host, all inside handlers that already existed or that
+ // the user starts: hostRefresh (above) and the `finally` of the job selector, the chat selector and Continue job.
+ // jobs-workflow-review-fix-1 (finding F3) added exactly two more plain calls, each at the end of an existing path of a job
+ // write made from Chat, so the preview is read again after it: the `finally` of the material hand-off and the `finish` of
+ // a confirmed note or measurement. Six references so far; both of those sites are pinned below.
+ // jobs-workflow-context-refresh-fix-1 (code-closure finding N1) added exactly ONE more plain call to the host: inside the lock
+ // callback of hostAssign, directly after the assignment was stored, so a successful “Assign this draft” re-keys the preview
+ // to the assigned job in the same step and a refused one asks for nothing. Seven references in total; every site is pinned.
+ assert.equal(count(/\bjobContextRefresh\b/g),7,'no other reference to the preview refresh in the host');
+ assert.equal(count(/\bjobContextRefresh\(\)/g),7,'each reference is a plain call');
+ assert.equal(count(/\}finally\{handoffBusy=false;controls\(\);hostRender\(\);jobContextRefresh\(\);\}\n\}\nasync function hostNavigate\(/g),1,'the material hand-off');
+ assert.equal(count(/Corrections to saved data are made in the Jobs tab\.'\);jobContextRefresh\(\);\n  \};\n/g),1,'a confirmed note or measurement');
+ assert.equal(count(/\n finally\{controls\(\);jobContextRefresh\(\);\}\n/g),2,'the job selector and the chat selector');
+ assert.equal(count(/\n finally\{hostContinueBusy=false;controls\(\);jobContextRefresh\(\);\}\n/g),1,'Continue job');
+ assert.equal(count(/\n   hostPersist\(JHSession\.target\(base,target\)\);hostAssignTarget='';jobContextRefresh\(\);\n  \}\);\n  hostMessage\('Assigned this draft to the job /g),1,'Assign this draft: only after the assignment was stored, inside the same lock callback');
+ const assign=/\nasync function hostAssign\(\)\{\n((?:(?!\n\}\n)[\s\S])*)\n\}\n/.exec(host);
+ assert.ok(assign&&assign[1].endsWith('\n finally{controls();}'),'hostAssign ends as before: its catch and finally ask for no preview');
+ assert.equal((assign[1].match(/\bjobContextRefresh\b/g)||[]).length,1,'so a refused or failed assignment leaves the preview of the unassigned chat as it is');
+ assert.ok(!/function jobContextRefresh\b|jobContextSeq|jobContextRead|jobContextShown|jobContextFlight|jobContextPaint/.test(host),'the host only calls the refresh: it defines no copy of it and holds none of its state');
+ // What that call does (ui.js): one read-only question to the tools frame (ecHostBridge.jobContext) and a redraw of
+ // #job-context-preview. Render only — no listener, timer, network, storage, send, capture, import or conversation change.
+ const ui=H.read('ui.js'),uiCount=re=>(ui.match(re)||[]).length;
+ assert.equal(uiCount(/\bfunction jobContextRefresh\b/g),1,'one definition');
+ // The owners of the refresh inside ui.js, each pinned at its site: the definition plus exactly four plain calls. Two existed
+ // (a saved Chat calculation; the end of the request that owns the sent snapshot). Finding N1 added two, each in the very step
+ // that changes which chat is open: a chat really created by New chat, and the chat opened in place of an archived or deleted
+ // open one (bankManage — the single path of archive, delete, restore and import; only a real switch reaches the call).
+ assert.equal(uiCount(/\bjobContextRefresh\b/g),5,'ui.js: the definition and four calls, nothing else (no alias, no reference in a timer or listener)');
+ assert.equal(uiCount(/\bjobContextRefresh\(\)/g),5,'each of them is the definition or a plain call');
+ assert.equal(uiCount(/It is listed in the Jobs tab under “Saved calculations”\.';assistSave\.kind='';\n  jobContextRefresh\(\);\n/g),1,'after a saved Chat calculation');
+ assert.equal(uiCount(/\n finally\{if\(jobContextFlight&&jobContextFlight\.owner===myseq\)\{jobContextFlight=null;jobContextRefresh\(\);\}/g),1,'when the request that owns the sent snapshot ends — and only that request');
+ assert.equal(uiCount(/openNewContext\(workspaceMeta\?\.targetJobId\|\|null\);created=true;newFreshId=activeContextId;if\(typeof hostSelected!=='undefined'\)\{hostSelected\.clear\(\);hostAcks\.clear\(\);\}jobContextRefresh\(\);\}\);\n \}catch\(e\)\{failure=e;\}/g),1,'New chat: only when a chat was really created, inside the same lock callback');
+ assert.equal(uiCount(/\n  activateEntry\(CBank\.get\(bank,follow\.contextId\)\);jobContextRefresh\(\);\n \}\n return \{\.\.\.result,switched:!!follow,/g),1,'archive or delete of the open chat: directly after the follow-up chat was activated');
+ const fn=/\nlet jobContextSeq=0;\nasync function jobContextRefresh\(\)\{\n([\s\S]*?)\n\}\n/.exec(ui);
+ assert.ok(fn,'jobContextRefresh is a top-level function directly after its one counter');
+ const body=fn[1];
+ assert.ok(body.length>400&&body.length<4000,'the whole function body was read');
+ for(const re of [/addEventListener|\bon[a-z]+\s*=/,/setTimeout|setInterval|requestAnimationFrame|queueMicrotask/,/\bfetch\(|XMLHttpRequest|WebSocket|sendBeacon|postMessage/,/localStorage|sessionStorage|indexedDB|\bcaches\b/,
+  /\b(?:persist|bankSync|bankManage|switchContext|hostOpenJob|hostTouch|hostExclusive|hostNavigate|hostRefresh|assistRender|hostRender|render|controls)\(/,/saveCalculation|\.capture\(|\.apply\(|assistUseForm|conversationImport/,
+  /\b(?:workspaceMeta|activeContextId|hostJobs|hostReady|hostView)\s*(?:=(?!=)|\+\+|--|\+=)/,/\bimport\s*\(|\brequire\(/])assert.ok(!re.test(body),'jobContextRefresh: '+re);
+ assert.deepEqual(body.match(/\bapi\.[A-Za-z]+\(/g),['api.jobContext('],'the one bridge call is the read-only jobContext');
+ assert.deepEqual([...new Set(body.match(/\$\('[^']+'\)/g))],["$('job-context-preview')","$('job-context-summary')","$('job-context-body')","$('job-context-status')"],'it touches only the four preview elements');
+ assert.deepEqual(body.match(/\+\+[A-Za-z]+|[A-Za-z]+\+\+/g),['++jobContextSeq'],'its only state is the sequence number that drops a late answer');
+ assert.match(body,/if\(my!==jobContextSeq\|\|context!==activeContextId\)return;/,'an answer for another conversation or an older request is dropped');
+ // Finding N1. Order inside the function: a request in flight keeps its sent snapshot (first check, before anything is drawn);
+ // then a preview drawn for another chat or job is withdrawn BEFORE the one read; after the read the answer is dropped for an
+ // older request, another chat or another job, and again for a request that went into flight meanwhile.
+ const at=s=>{const i=body.indexOf(s);assert.ok(i>=0&&body.indexOf(s,i+1)<0,'exactly once in jobContextRefresh: '+s);return i;};
+ const order=[at('if(flying())return;\n if(!jobId){'),at("if(!jobContextShown||jobContextShown.context!==context||jobContextShown.jobId!==jobId)jobContextPaint(els,context,jobId,'loading',null,null,"),at('await api.jobContext(jobId)'),at('if(my!==jobContextSeq||context!==activeContextId)return;'),at('if(jobId!==(workspaceMeta&&workspaceMeta.targetJobId||null))return;'),at('if(flying())return;\n const c=')];
+ assert.deepEqual(order,order.slice().sort((a,b)=>a-b),'flight check, withdrawal of a foreign preview, the read, then the three drops');
+ assert.equal((body.match(/\bawait\b/g)||[]).length,1,'one await: the read');
+ assert.equal((body.match(/jobContextPaint\(/g)||[]).length,5,'five draws: unassigned, tools loading, withdrawn for another chat or job, unavailable, preview');
 });

@@ -10,6 +10,10 @@ const SCHEMAS = Object.freeze({
   empire_code_materials: { revisions: ['revisionId', [['byJobId', 'jobId'], ['byMaterialId', 'materialId']]] },
   empire_code_photos: { assets: ['photoId', [['byJobId', 'jobId']]], revisions: ['revisionId', [['byJobId', 'jobId'], ['byPhotoId', 'photoId']]] }
 });
+// EC-JOBS-WORKFLOW-1: the saved-calculation journal. Kept apart from SCHEMAS (the four databases every archive reads and
+// every restore opens): it is read here when it exists and opened by a restore only for an archive that carries its rows.
+const CALCULATIONS_DB = 'empire_code_calculations';
+const OPTIONAL_SCHEMAS = Object.freeze({ [CALCULATIONS_DB]: { revisions: ['revisionId', [['byJobId', 'jobId'], ['byCalculationId', 'calculationId']]] } });
 const PREFIX = 'empire_code_service_result_v1:';
 const fail = (code, text) => ({ ok: false, code, problems: [text] });
 const close = db => { try { if (db) db.close(); } catch (_) { /* No repair */ } };
@@ -36,7 +40,7 @@ function openExisting(indexedDB, name, options) {
   });
 }
 async function readDatabase(indexedDB, name, jobId, options = {}) {
-  const schema = SCHEMAS[name]; if (!schema) return fail('VALIDATION', 'Unknown archive source.');
+  const schema = SCHEMAS[name] || OPTIONAL_SCHEMAS[name]; if (!schema) return fail('VALIDATION', 'Unknown archive source.');
   const opened = await openExisting(indexedDB, name, options); if (!opened.ok || opened.absent) return opened;
   const db = opened.db;
   try {
@@ -62,7 +66,7 @@ async function readDatabase(indexedDB, name, jobId, options = {}) {
           }
           if (n === 'jobs') { on(store.get(jobId), value => { result.data.head = value; }); continue; }
           const rows = []; result.data[n] = rows;
-          const max = n === 'assets' ? 100 : name === 'empire_code_jobs' || name === 'empire_code_photos' ? 1000 : 2000;
+          const max = n === 'assets' ? 100 : name === 'empire_code_jobs' || name === 'empire_code_photos' || name === CALCULATIONS_DB ? 1000 : 2000;
           let total, indexed, counts = 0;
           const countCheck = () => { if (++counts === 2 && (!Number.isSafeInteger(total) || total < 0 || total !== indexed)) abort(fail('CORRUPT', 'Unindexed records exist in ' + name + '; refusing an apparently complete export.')); };
           on(store.count(), value => { total = value; countCheck(); }); on(store.index('byJobId').count(), value => { indexed = value; countCheck(); });
@@ -98,7 +102,14 @@ async function collect(options, jobId) {
     check(options); originals.push({ photoId: a.photoId, jobId: a.jobId, file: a.file, offset }); assets.push({ photoId: a.photoId, blob: verified.blob }); offset += a.file.bytes;
     if (offset > M.MAX_PHOTO_BYTES) return fail('LIMIT', 'Job originals exceed 200 MiB.');
   }
-  return { ok: true, payload: { job, measurements: (data.empire_code_measurements || {}).revisions || [], materials: (data.empire_code_materials || {}).revisions || [], photoRevisions: photos.revisions || [], originals, results }, assets };
+  // Saved calculations: every journal row of this job, exactly as stored. A database that was never created holds none;
+  // any other read failure stops the export, so an archive never looks complete while rows could not be read.
+  check(options); const calc = await readDatabase(options.indexedDB, CALCULATIONS_DB, jobId, options); if (!calc.ok) return calc;
+  const calculations = calc.absent ? [] : calc.data.revisions || [];
+  const payload = { job, measurements: (data.empire_code_measurements || {}).revisions || [], materials: (data.empire_code_materials || {}).revisions || [], photoRevisions: photos.revisions || [], originals, results };
+  // The member exists only when rows exist: without it the manifest is the unchanged version-1 archive.
+  if (calculations.length) payload.calculations = calculations;
+  return { ok: true, payload, assets };
 }
 async function capture(options, jobId) {
   try {
@@ -115,9 +126,9 @@ async function capture(options, jobId) {
     check(options);
     if (!options.crypto || typeof options.crypto.getRandomValues !== 'function') return fail('UNAVAILABLE', 'Secure archive identity is unavailable.');
     const bytes = new Uint8Array(16); options.crypto.getRandomValues(bytes);
-    const manifest = { kind: M.KIND, archiveVersion: M.VERSION, archiveId: 'archive1_' + Array.from(bytes, b => b.toString(16).padStart(2, '0')).join(''), producer: { applicationRevision: 'LC-JOB-ARCHIVE-1', baseSourcePin: M.BASE_SOURCE_PIN }, capture: { startedAt, completedAt: now(), consistency: 'two_read_stability_check' }, ...JSON.parse(firstText) };
+    const manifest = { kind: M.KIND, archiveVersion: Array.isArray(first.payload.calculations) ? M.VERSION_CALCULATIONS : M.VERSION, archiveId: 'archive1_' + Array.from(bytes, b => b.toString(16).padStart(2, '0')).join(''), producer: { applicationRevision: Array.isArray(first.payload.calculations) ? 'EC-JOBS-WORKFLOW-1' : 'LC-JOB-ARCHIVE-1', baseSourcePin: M.BASE_SOURCE_PIN }, capture: { startedAt, completedAt: now(), consistency: 'two_read_stability_check' }, ...JSON.parse(firstText) };
     const validated = M.validate(manifest); if (!validated.ok) return validated;
     return { ok: true, manifest, assets: first.assets, summary: validated.summary, warnings: validated.warnings };
   } catch (e) { return fail(e && e.code === 'CANCELLED' ? 'CANCELLED' : 'UNAVAILABLE', 'Archive collection failed or was cancelled. Existing data was not changed.'); }
 }
-module.exports = { PREFIX, SCHEMAS, readDatabase, collect, capture };
+module.exports = { PREFIX, SCHEMAS, CALCULATIONS_DB, OPTIONAL_SCHEMAS, readDatabase, collect, capture };

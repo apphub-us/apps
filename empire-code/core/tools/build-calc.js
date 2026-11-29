@@ -128,6 +128,14 @@ const MODULES = [
   // and './loadCalcServiceSizing.js' — every one an id registered above, resolved by the shim without an alias.
   // The registry only calls those engines; no formula or table is embedded a second time.
   { id: 'conversationTools', file: 'calc/conversationTools.js' },
+  // EC-JOBS-WORKFLOW-1: saved calculations of a job and the bounded job context of a Chat request. jobCalculation.js
+  // requires '../calc/conversationTools.js' (resolved by the alias in the shim below, like loadCalcServiceRecord);
+  // jobCalculationStore.js requires './jobCalculation.js' and './jobCard.js'; jobChatContext.js requires nothing.
+  // jobArchive.js (registered above) requires './jobCalculation.js': the shim resolves a module when it is first
+  // required, after every module is registered, so the registration order of this list does not matter for that.
+  { id: 'jobCalculation', file: 'jobs/jobCalculation.js' },
+  { id: 'jobCalculationStore', file: 'jobs/jobCalculationStore.js' },
+  { id: 'jobChatContext', file: 'jobs/jobChatContext.js' },
 ];
 
 function readModule(mod) {
@@ -160,6 +168,7 @@ function buildBlock() {
     '  function __require(p) {',
     '    var key = String(p).replace(/^\\.\\//, "").replace(/\\.js$/, "");',
     '    if (key === "../calc/loadCalcServiceRecord") key = "loadCalcServiceRecord";',
+    '    if (key === "../calc/conversationTools") key = "conversationTools";',
     '    if (__cache[key]) return __cache[key].exports;',
     '    if (!__reg[key]) throw new Error("EC: unknown module " + key);',
     '    var m = { exports: {} };',

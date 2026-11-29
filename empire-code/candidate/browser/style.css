@@ -122,6 +122,10 @@ button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visi
 .job-context p{flex-basis:100%;margin:0;font-size:12px;color:var(--muted)}
 .job-context #context-active{color:var(--text);font-weight:600;overflow-wrap:anywhere}
 .job-context input{font-size:16px;max-width:100%}
+#assist-save label{display:block;margin-top:8px}
+#assist-save input{display:block;font-size:16px;width:24em;max-width:100%;box-sizing:border-box;margin:4px 0 8px}
+#assist-save-conflict{margin:8px 0;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#assist-save-conflict p{flex-basis:100%;margin:0}
 #context-capacity.at-limit{color:var(--warn)}
 #job-new summary{cursor:pointer;color:var(--accent);padding:11px 0;font-size:13px;font-weight:600}
 #job-new-form{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
@@ -177,8 +181,10 @@ button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visi
 .assist-fields li{margin:2px 0;overflow-wrap:anywhere}
 .assist label{display:block;font-size:13px;color:var(--muted);margin:8px 0 2px}
 .assist input,.assist select,.assist textarea{display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box;font-size:16px}
-/* Calculator correction fields are technical values (mono, still 16px); the note / measurement panel keeps the UI role. */
+/* Calculator correction fields are technical values (mono, still 16px); the note / measurement panel keeps the UI role.
+   The optional name of a saved calculation (#assist-save-label) is free text typed by the user, so it keeps the UI role too. */
 #assist-panel input,#assist-panel select{font-family:var(--ec-family-mono)}
+#assist-panel #assist-save-label{font-family:var(--ec-family-ui)}
 .assist textarea{min-height:88px}
 .assist-choice{margin-top:8px;min-width:0;max-width:100%}
 .assist-choice select{min-height:var(--control-h);text-overflow:ellipsis;overflow:hidden}

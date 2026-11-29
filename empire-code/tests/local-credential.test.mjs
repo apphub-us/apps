@@ -174,7 +174,7 @@ test('budget file: the canonical per-UTC-day count, duplicate ids and nothing el
 
 test('--check: sources, build, generated files, release record and served bytes agree; no provider is contacted',async()=>{
  const release=JSON.parse(fs.readFileSync(path.join(APP,'RELEASE.json'),'utf8')),accepted=verifyAccepted();
- assert.deepEqual([accepted.build,accepted.pin,accepted.served.length],['PRIVATE-PILOT-8',release.browserShellPin,21]);
+ assert.deepEqual([accepted.build,accepted.pin,accepted.served.length],['PRIVATE-PILOT-9',release.browserShellPin,21]);
  const report=await check();
- assert.deepEqual(report,{build:'PRIVATE-PILOT-8',pin:release.browserShellPin,paths:21,model:'gpt-6-astra',speechModel:'gpt-transcribe'});
+ assert.deepEqual(report,{build:'PRIVATE-PILOT-9',pin:release.browserShellPin,paths:21,model:'gpt-6-astra',speechModel:'gpt-transcribe'});
 });

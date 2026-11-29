@@ -50,5 +50,5 @@ async function hostEditCommit(){
   const r=await hostApi().commitEdit(p,source,{accepted:true,planId:p.id});committed=!!r.ok;hostSameStorage();
   if(!r.ok){if(['CONFLICT','JOB_CHANGED','LINK_CHANGED','JOB_UNAVAILABLE','NOT_FOUND'].includes(r.code)&&!r.pending){hostPersist(JHSession.editConflict(workspaceMeta));}throw Error(r.problems.join(' '));}
   hostPersist(JHSession.editDone(workspaceMeta));hostSelected.clear();hostAcks.clear();hostMessage(r.superseded?'This correction is already in the history. The later version of the material stayed untouched.':'The correction of the same material was saved. The previous version stayed in the history; no duplicate was created.');
- });}catch(e){hostMessage((committed?'The correction was saved, but the local confirmation was not stored. Resume the same operation. ':'')+e.message);}finally{handoffBusy=false;controls();hostRender();}
+ });}catch(e){hostMessage((committed?'The correction was saved, but the local confirmation was not stored. Resume the same operation. ':'')+e.message);}finally{handoffBusy=false;controls();hostRender();if(typeof jobContextRefresh==='function')jobContextRefresh();}
 }
